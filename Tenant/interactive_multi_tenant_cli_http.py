@@ -587,27 +587,41 @@ class HTTPMultiTenantCLI:
             console.print("  1. 🗃️  Vector Database only (fast, for search)")
             console.print("  2. 🕸️  Knowledge Graph only (slow, for relationships)")
             console.print("  3. 🚀 Both Vector DB + Knowledge Graph (recommended)")
+            console.print(
+                "  4. ⚡ Both Vector DB + Knowledge Graph (BULK mode - fastest)"
+            )
 
             ingestion_choice = Prompt.ask(
-                "Select ingestion option", choices=["1", "2", "3"], default="3"
+                "Select ingestion option", choices=["1", "2", "3", "4"], default="3"
             )
 
             # Set ingestion flags based on choice
-            ingest_vector = ingestion_choice in ["1", "3"]
-            ingest_graph = ingestion_choice in ["2", "3"]
+            ingest_vector = ingestion_choice in ["1", "3", "4"]
+            ingest_graph = ingestion_choice in ["2", "3", "4"]
+            use_bulk_kg = ingestion_choice == "4"  # Use bulk mode for KG
 
             # Show selected options with time estimates
             options_text = []
             time_estimate = ""
             if ingest_vector and ingest_graph:
-                options_text.append("🗃️ Vector Database")
-                options_text.append("🕸️ Knowledge Graph")
-                time_estimate = " (may take 1-3 minutes)"
+                if use_bulk_kg:
+                    options_text.append("🗃️ Vector Database")
+                    options_text.append("⚡ Knowledge Graph (BULK)")
+                    time_estimate = " (optimized: 30-60 seconds)"
+                else:
+                    options_text.append("🗃️ Vector Database")
+                    options_text.append("🕸️ Knowledge Graph")
+                    time_estimate = " (may take 1-3 minutes)"
             elif ingest_vector:
                 options_text.append("🗃️ Vector Database")
                 time_estimate = " (typically 10-30 seconds)"
             elif ingest_graph:
-                options_text.append("🕸️ Knowledge Graph")
+                if use_bulk_kg:
+                    options_text.append("⚡ Knowledge Graph (BULK)")
+                    time_estimate = " (optimized: 20-45 seconds)"
+                else:
+                    options_text.append("🕸️ Knowledge Graph")
+                    time_estimate = " (may take 1-2 minutes)"
                 time_estimate = " (may take 1-2 minutes)"
 
             console.print(f"📝 Selected: {' + '.join(options_text)}{time_estimate}")
@@ -640,6 +654,9 @@ class HTTPMultiTenantCLI:
                         data = {
                             "ingest_vector": str(ingest_vector).lower(),
                             "ingest_graph": str(ingest_graph).lower(),
+                            "use_bulk_kg": str(
+                                use_bulk_kg
+                            ).lower(),  # New bulk mode flag
                         }
 
                         response = await self.upload_client.post(

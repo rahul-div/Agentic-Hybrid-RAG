@@ -20,7 +20,7 @@ from graphiti_performance_config import (
 
 # Import our robust ingestion components
 from robust_gemini_client import RobustGeminiClient
-from graphiti_ingestion_manager import GraphitiIngestionManager
+from graphiti_ingestion_manager import GraphitiIngestionManager, sanitize_chunk_for_kg
 
 try:
     from graphiti_core import Graphiti
@@ -30,6 +30,24 @@ try:
     from graphiti_core.llm_client.gemini_client import GeminiClient, LLMConfig
     from graphiti_core.embedder.gemini import GeminiEmbedder, GeminiEmbedderConfig
     from graphiti_core.cross_encoder.gemini_reranker_client import GeminiRerankerClient
+
+    # Bulk ingestion support - try importing from correct location
+    try:
+        from graphiti_core.utils.bulk_utils import RawEpisode
+
+        BULK_INGESTION_AVAILABLE = True
+        print(
+            "✅ Bulk ingestion available: RawEpisode imported from graphiti_core.utils.bulk_utils"
+        )
+    except ImportError:
+        # Fallback for development/testing
+        BULK_INGESTION_AVAILABLE = False
+        print("⚠️ Bulk ingestion not available: RawEpisode not found")
+
+        class RawEpisode:
+            def __init__(self, **kwargs):
+                for key, value in kwargs.items():
+                    setattr(self, key, value)
 
     GRAPHITI_AVAILABLE = True
 except ImportError:
@@ -93,6 +111,12 @@ except ImportError:
     class GeminiRerankerClient:
         def __init__(self, **kwargs):
             pass
+
+    # Mock RawEpisode for development
+    class RawEpisode:
+        def __init__(self, **kwargs):
+            for key, value in kwargs.items():
+                setattr(self, key, value)
 
 
 # Load environment variables
@@ -335,6 +359,29 @@ class TenantGraphitiClient:
 
         return sanitized
 
+    def _to_raw_episode(self, episode: GraphEpisode) -> RawEpisode:
+        """
+        Convert internal GraphEpisode -> Graphiti RawEpisode for bulk ingestion.
+
+        This normalizes our internal episode format into exactly what Graphiti expects
+        for add_episode_bulk operations.
+
+        Args:
+            episode: Internal GraphEpisode object
+
+        Returns:
+            RawEpisode: Graphiti-compatible episode object
+        """
+        return RawEpisode(
+            name=episode.name,
+            content=episode.content,
+            source=EpisodeType.text if hasattr(EpisodeType, "text") else "text",
+            source_description=episode.source_description
+            or f"Ingested content for tenant {episode.tenant_id}",
+            reference_time=episode.reference_time or datetime.now(timezone.utc),
+            # Note: group_id is passed to add_episode_bulk(), not to RawEpisode
+        )
+
     # Episode Management (Primary Ingestion Method)
 
     async def add_episode_for_tenant(self, episode: GraphEpisode) -> str | None:
@@ -363,8 +410,8 @@ class TenantGraphitiClient:
 
             await self.graphiti.add_episode(
                 name=optimized_name,
-                episode_body=optimized_content,
-                source=EpisodeType.text,
+                episode_body=optimized_content,  # CORRECT: Official API uses episode_body=
+                source=EpisodeType.text if hasattr(EpisodeType, "text") else "document",
                 source_description=episode.source_description[
                     :100
                 ],  # Limit description length
@@ -476,7 +523,7 @@ class TenantGraphitiClient:
         )
 
         # Process episodes in smaller batches to avoid overwhelming the LLM
-        batch_size = 3  # Optimal batch size for Graphiti
+        batch_size = 3  # Optimized batch size matching bulk ingestion
         episode_batches = [
             episodes[i : i + batch_size] for i in range(0, len(episodes), batch_size)
         ]
@@ -485,10 +532,6 @@ class TenantGraphitiClient:
             logger.info(
                 f"Processing batch {batch_idx + 1}/{len(episode_batches)} ({len(episode_batch)} episodes)"
             )
-
-            # Add small delay between batches to prevent rate limiting
-            if batch_idx > 0:
-                await asyncio.sleep(0.5)
 
             for episode in episode_batch:
                 if episode.tenant_id != tenant_id:
@@ -520,6 +563,135 @@ class TenantGraphitiClient:
         logger.info(
             f"Batch completed: {results['successful']}/{results['total_episodes']} episodes for tenant {tenant_id}"
         )
+        return results
+
+    async def batch_add_episodes_for_tenant_bulk(
+        self, tenant_id: str, episodes: List[GraphEpisode], use_bulk: bool = True
+    ) -> Dict[str, Any]:
+        """
+        High-throughput batch episode ingestion using Graphiti's native add_episode_bulk.
+
+        This method provides dramatic performance improvements over sequential add_episode calls:
+        - Converts GraphEpisode objects -> RawEpisode format
+        - Uses Graphiti's add_episode_bulk for parallel LLM extraction
+        - Micro-batches large episode lists to prevent overload
+        - Provides structured error handling and logging
+
+        Args:
+            tenant_id: Unique tenant identifier for namespace isolation
+            episodes: List of GraphEpisode objects to ingest
+            use_bulk: If True, use add_episode_bulk; if False, fall back to sequential
+
+        Returns:
+            Comprehensive ingestion results with success/failure details
+        """
+        self._ensure_initialized()
+
+        results = {
+            "tenant_id": tenant_id,
+            "total_episodes": len(episodes),
+            "successful": 0,
+            "failed": 0,
+            "errors": [],
+            "method": "bulk" if use_bulk else "sequential",
+        }
+
+        if not episodes:
+            return results
+
+        # Fall back to sequential processing if bulk not requested or not supported
+        if not use_bulk or not self._bulk_supported():
+            if use_bulk and not self._bulk_supported():
+                logger.warning(
+                    "⚠️ Requested BULK, but Graphiti client does not support add_episode_bulk(). "
+                    "Falling back to SEQUENTIAL."
+                )
+
+            logger.info(
+                f"🔄 Falling back to sequential add_episode for {len(episodes)} episodes (tenant {tenant_id})"
+            )
+            return await self.batch_add_episodes_for_tenant(tenant_id, episodes)
+
+        # Bulk processing path
+        logger.info(
+            f"🚀 Starting BULK processing of {len(episodes)} episodes for tenant {tenant_id}"
+        )
+
+        # 1. Resolve tenant namespace
+        tenant_namespace = self._get_tenant_namespace(tenant_id)
+
+        # 2. Convert to RawEpisode format
+        try:
+            raw_episodes: List[RawEpisode] = [
+                self._to_raw_episode(ep) for ep in episodes
+            ]
+            logger.info(
+                f"✅ Converted {len(raw_episodes)} episodes to RawEpisode format"
+            )
+        except Exception as e:
+            logger.error(f"❌ Failed to convert episodes to RawEpisode format: {e}")
+            results["failed"] = len(episodes)
+            results["errors"].append(f"Episode conversion error: {e}")
+            return results
+
+        # 3. Micro-batch to prevent overwhelming Gemini
+        BATCH_SIZE = 3  # Optimized batch size for better throughput
+        total_batches = (len(raw_episodes) + BATCH_SIZE - 1) // BATCH_SIZE
+
+        logger.info(
+            f"📦 Processing {len(raw_episodes)} episodes in {total_batches} micro-batches (size={BATCH_SIZE})"
+        )
+
+        for batch_idx in range(0, len(raw_episodes), BATCH_SIZE):
+            batch_slice = raw_episodes[batch_idx : batch_idx + BATCH_SIZE]
+            batch_num = (batch_idx // BATCH_SIZE) + 1
+
+            logger.info(
+                f"🔄 Processing micro-batch {batch_num}/{total_batches} ({len(batch_slice)} episodes)"
+            )
+
+            try:
+                # Call Graphiti's native bulk ingestion with group_id for tenant isolation
+                start_time = datetime.now()
+
+                await self.graphiti.add_episode_bulk(
+                    bulk_episodes=batch_slice,
+                    group_id=tenant_namespace,  # Tenant isolation via group_id
+                )
+
+                execution_time = (datetime.now() - start_time).total_seconds()
+
+                # Mark this batch as successful
+                batch_success_count = len(batch_slice)
+                results["successful"] += batch_success_count
+
+                logger.info(
+                    f"✅ Bulk-ingested micro-batch {batch_num}/{total_batches}: "
+                    f"{batch_success_count} episodes for tenant {tenant_id} "
+                    f"(namespace={tenant_namespace}) in {execution_time:.2f}s"
+                )
+
+            except Exception as e:
+                # Mark this batch as failed
+                batch_fail_count = len(batch_slice)
+                results["failed"] += batch_fail_count
+                error_msg = f"Bulk ingestion failed for micro-batch {batch_num}/{total_batches}: {e}"
+                results["errors"].append(error_msg)
+
+                logger.error(f"❌ {error_msg} (tenant {tenant_id})")
+
+        # Final logging
+        success_rate = (
+            (results["successful"] / results["total_episodes"]) * 100
+            if results["total_episodes"] > 0
+            else 0
+        )
+        logger.info(
+            f"🎯 Bulk ingestion completed for tenant {tenant_id}: "
+            f"{results['successful']}/{results['total_episodes']} episodes "
+            f"({success_rate:.1f}% success rate)"
+        )
+
         return results
 
     async def optimized_batch_add_document_chunks(
@@ -587,8 +759,111 @@ class TenantGraphitiClient:
                     )
                 )
 
-        # Process episodes with the optimized batch method
-        return await self.batch_add_episodes_for_tenant(tenant_id, episodes)
+        # Process episodes with the optimized batch method (default to bulk for better performance)
+        return await self.batch_add_episodes_for_tenant_bulk(
+            tenant_id, episodes, use_bulk=True
+        )
+
+    async def optimized_batch_add_document_chunks_with_mode(
+        self,
+        tenant_id: str,
+        document_title: str,
+        document_id: str,
+        chunks: List[Any],  # DocumentChunk objects
+        use_bulk_ingestion: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        Optimized method for adding document chunks with selectable ingestion mode.
+
+        This method allows choosing between:
+        - Bulk ingestion (fast, parallel processing via add_episode_bulk)
+        - Sequential ingestion (slower, individual add_episode calls)
+
+        Args:
+            tenant_id: Unique tenant identifier
+            document_title: Title of the document
+            document_id: ID of the document
+            chunks: List of DocumentChunk objects
+            use_bulk_ingestion: If True, use bulk mode; if False, use sequential
+
+        Returns:
+            Ingestion results with performance metrics
+        """
+        if not chunks:
+            return {"successful": 0, "failed": 0, "errors": []}
+
+        mode_str = "BULK" if use_bulk_ingestion else "SEQUENTIAL"
+        logger.info(
+            f"🎯 Adding {len(chunks)} chunks to tenant {tenant_id} using {mode_str} ingestion mode"
+        )
+
+        # Build episodes using the same logic as optimized_batch_add_document_chunks
+        episodes = []
+
+        # Strategy 1: If few chunks, create one episode per chunk
+        if len(chunks) <= 3:
+            for i, chunk in enumerate(chunks):
+                episode_name = f"{document_title} - Part {i + 1}"
+                episode_content = self._prepare_optimized_episode_content(
+                    chunk, document_title, i
+                )
+
+                episodes.append(
+                    GraphEpisode(
+                        tenant_id=tenant_id,
+                        name=episode_name,
+                        content=episode_content,
+                        source_description=f"Document chunk from {document_title}",
+                        reference_time=datetime.now(timezone.utc),
+                    )
+                )
+        else:
+            # Strategy 2: Combine chunks into logical groups
+            chunks_per_episode = max(2, len(chunks) // 3)  # Aim for 3 episodes max
+
+            for i in range(0, len(chunks), chunks_per_episode):
+                chunk_group = chunks[i : i + chunks_per_episode]
+                episode_name = (
+                    f"{document_title} - Section {(i // chunks_per_episode) + 1}"
+                )
+
+                # Combine content from multiple chunks
+                combined_content = self._combine_chunks_content(
+                    chunk_group, document_title
+                )
+
+                episodes.append(
+                    GraphEpisode(
+                        tenant_id=tenant_id,
+                        name=episode_name,
+                        content=combined_content,
+                        source_description=f"Document section from {document_title}",
+                        reference_time=datetime.now(timezone.utc),
+                    )
+                )
+
+        # Process with selected method
+        start_time = datetime.now()
+
+        if use_bulk_ingestion:
+            results = await self.batch_add_episodes_for_tenant_bulk(
+                tenant_id, episodes, use_bulk=True
+            )
+        else:
+            results = await self.batch_add_episodes_for_tenant(tenant_id, episodes)
+
+        # Add performance metrics
+        total_time = (datetime.now() - start_time).total_seconds()
+        results["ingestion_mode"] = mode_str
+        results["total_time_seconds"] = total_time
+        results["episodes_created"] = len(episodes)
+
+        logger.info(
+            f"✅ {mode_str} ingestion completed for tenant {tenant_id}: "
+            f"{results['successful']}/{len(episodes)} episodes in {total_time:.2f}s"
+        )
+
+        return results
 
     def _prepare_optimized_episode_content(
         self, chunk: Any, document_title: str, chunk_index: int
@@ -1047,6 +1322,26 @@ class TenantGraphitiClient:
             logger.error(f"Failed to delete tenant data for {tenant_id}: {e}")
             return False
 
+    def _bulk_supported(self) -> bool:
+        """
+        Robust runtime check for bulk ingestion support.
+
+        Checks both:
+        1. RawEpisode class availability (utils.bulk_utils module)
+        2. add_episode_bulk method availability on the graphiti instance
+
+        Returns:
+            bool: True if bulk ingestion is fully supported, False otherwise
+        """
+        if not BULK_INGESTION_AVAILABLE:
+            return False
+
+        # Additional runtime check: ensure the graphiti instance has the method
+        if self.graphiti and hasattr(self.graphiti, "add_episode_bulk"):
+            return True
+
+        return False
+
     # PRODUCTION-READY INGESTION METHOD
 
     async def ingest_tenant_chunks_into_graph(
@@ -1054,15 +1349,14 @@ class TenantGraphitiClient:
         tenant_id: str,
         doc_name: str,
         chunks: List[Dict[str, Any]],
+        use_bulk: bool = False,
     ) -> Dict[str, Any]:
         """
         Production-ready method for ingesting document chunks into knowledge graph.
 
-        This method replaces the old batch processing with:
-        - Per-episode atomic ingestion (no partial failures)
-        - Text sanitization to prevent JSON parsing errors
-        - Structured error handling with retry capability
-        - Comprehensive logging and monitoring
+        This method supports both:
+        - Sequential ingestion (original method: per-episode add_episode calls)
+        - Bulk ingestion (new method: batch add_episode_bulk calls for speed)
 
         Args:
             tenant_id: Unique tenant identifier for namespace isolation
@@ -1074,6 +1368,7 @@ class TenantGraphitiClient:
                     "created_at": datetime (optional),
                     "metadata": dict (optional)
                 }, ...]
+            use_bulk: If True, use optimized bulk ingestion; if False, use sequential
 
         Returns:
             Comprehensive ingestion results with success/failure details
@@ -1085,27 +1380,59 @@ class TenantGraphitiClient:
                 "Ingestion manager not initialized - check Graphiti availability"
             )
 
+        ingestion_mode = "BULK" if use_bulk else "SEQUENTIAL"
         logger.info(
-            "🚀 Starting production KG ingestion for tenant %s: %d chunks from '%s'",
+            "🚀 Starting production KG ingestion (%s) for tenant %s: %d chunks from '%s'",
+            ingestion_mode,
             tenant_id,
             len(chunks),
             doc_name,
         )
 
         try:
-            (
-                success_count,
-                failures,
-            ) = await self.ingestion_manager.ingest_chunks_as_episodes(
-                tenant_id=tenant_id,
-                doc_name=doc_name,
-                chunks=chunks,
-            )
+            if use_bulk and self._bulk_supported():
+                # Use the new high-performance bulk ingestion path
+                logger.info(f"🚀 Using BULK ingestion for {len(chunks)} chunks")
+                (
+                    success_count,
+                    failures,
+                ) = await self._ingest_chunks_via_bulk_episodes(
+                    tenant_id=tenant_id,
+                    doc_name=doc_name,
+                    chunks=chunks,
+                )
+            elif use_bulk and not self._bulk_supported():
+                # Bulk requested but not available - fall back to sequential with warning
+                logger.warning(
+                    "⚠️ BULK ingestion requested but not supported (missing RawEpisode or add_episode_bulk). "
+                    "Falling back to SEQUENTIAL ingestion."
+                )
+                logger.info(f"🔄 Using SEQUENTIAL ingestion for {len(chunks)} chunks")
+                (
+                    success_count,
+                    failures,
+                ) = await self.ingestion_manager.ingest_chunks_as_episodes(
+                    tenant_id=tenant_id,
+                    doc_name=doc_name,
+                    chunks=chunks,
+                )
+            else:
+                # Use the original sequential ingestion path
+                logger.info(f"🔄 Using SEQUENTIAL ingestion for {len(chunks)} chunks")
+                (
+                    success_count,
+                    failures,
+                ) = await self.ingestion_manager.ingest_chunks_as_episodes(
+                    tenant_id=tenant_id,
+                    doc_name=doc_name,
+                    chunks=chunks,
+                )
 
             # Build comprehensive result summary
             result = {
                 "tenant_id": tenant_id,
                 "doc_name": doc_name,
+                "ingestion_mode": ingestion_mode,
                 "episodes_attempted": len(chunks),
                 "episodes_ingested": success_count,
                 "episodes_failed": len(failures),
@@ -1234,6 +1561,99 @@ class TenantGraphitiClient:
                 "newly_successful": 0,
                 "still_failed": len(failed_episodes),
             }
+
+    async def _ingest_chunks_via_bulk_episodes(
+        self,
+        tenant_id: str,
+        doc_name: str,
+        chunks: List[Dict[str, Any]],
+    ) -> tuple[int, List[Dict[str, Any]]]:
+        """
+        High-performance bulk ingestion method using add_episode_bulk.
+
+        This method converts chunks to GraphEpisode format and uses our optimized
+        bulk ingestion pipeline for maximum throughput.
+
+        Args:
+            tenant_id: Unique tenant identifier
+            doc_name: Document name for episode naming
+            chunks: List of chunk dictionaries
+
+        Returns:
+            Tuple of (success_count, failures_list)
+        """
+        try:
+            # Convert chunks to GraphEpisode objects
+            episodes = []
+            for i, chunk in enumerate(chunks):
+                episode_name = f"{doc_name} - Part {i + 1}"
+                episode_content = chunk.get("text", "")
+
+                # Apply content sanitization similar to ingestion_manager
+                if hasattr(self, "ingestion_manager") and self.ingestion_manager:
+                    # Use the standalone sanitize function with the manager's max_content_length
+                    sanitized_content = sanitize_chunk_for_kg(
+                        episode_content, self.ingestion_manager.max_content_length
+                    )
+                else:
+                    # Fallback sanitization
+                    sanitized_content = (
+                        episode_content[:1200]
+                        if len(episode_content) > 1200
+                        else episode_content
+                    )
+
+                episode = GraphEpisode(
+                    tenant_id=tenant_id,
+                    name=episode_name,
+                    content=sanitized_content,
+                    source_description=f"Document chunk from {doc_name}",
+                    reference_time=chunk.get("created_at")
+                    or datetime.now(timezone.utc),
+                    metadata=chunk.get("metadata", {}),
+                )
+                episodes.append(episode)
+
+            # Use our optimized bulk ingestion method
+            bulk_results = await self.batch_add_episodes_for_tenant_bulk(
+                tenant_id=tenant_id, episodes=episodes, use_bulk=True
+            )
+
+            # Convert results to the expected format for consistency with sequential mode
+            success_count = bulk_results.get("successful", 0)
+            failed_count = bulk_results.get("failed", 0)
+
+            # Format failures for consistency
+            failures = []
+            for error in bulk_results.get("errors", []):
+                failures.append(
+                    {
+                        "error": str(error),
+                        "chunk_id": "bulk_batch",  # Bulk failures are at batch level
+                        "details": error,
+                    }
+                )
+
+            logger.info(
+                f"🎯 Bulk ingestion completed for tenant {tenant_id}: "
+                f"{success_count}/{len(chunks)} chunks successful, {failed_count} failed"
+            )
+
+            return success_count, failures
+
+        except Exception as e:
+            logger.error(
+                f"❌ Critical failure in bulk ingestion for tenant {tenant_id}: {e}"
+            )
+            # Return complete failure
+            failures = [
+                {
+                    "error": f"Bulk ingestion critical error: {e}",
+                    "chunk_id": "bulk_critical",
+                    "details": str(e),
+                }
+            ]
+            return 0, failures
 
     async def get_tenant_kg_health(self, tenant_id: str) -> Dict[str, Any]:
         """

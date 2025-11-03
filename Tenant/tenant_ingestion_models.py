@@ -23,6 +23,10 @@ class DocumentInput(BaseModel):
     ingest_graph: bool = Field(
         default=True, description="Whether to ingest into knowledge graph"
     )
+    use_bulk_kg: bool = Field(
+        default=False,
+        description="Whether to use bulk mode for knowledge graph ingestion",
+    )
 
 
 class DocumentChunk(BaseModel):

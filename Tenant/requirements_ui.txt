@@ -1,0 +1,10 @@
+# FastHTML Web UI Requirements
+python-fasthtml>=0.2.4
+httpx>=0.25.0
+python-multipart>=0.0.6
+uvicorn[standard]>=0.23.0
+starlette>=0.32.0
+jinja2>=3.1.0
+
+# Optional: For development
+watchdog>=3.0.0

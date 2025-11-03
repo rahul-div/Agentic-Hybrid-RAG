@@ -800,6 +800,7 @@ async def upload_document(
     file: UploadFile = File(...),
     ingest_vector: bool = Form(True),
     ingest_graph: bool = Form(True),
+    use_bulk_kg: bool = Form(False),  # New parameter for bulk knowledge graph ingestion
     tenant_context: TenantContext = Depends(get_current_tenant),
 ):
     """Upload a document for the authenticated tenant with ingestion options."""
@@ -829,6 +830,7 @@ async def upload_document(
             },
             ingest_vector=ingest_vector,
             ingest_graph=ingest_graph,
+            use_bulk_kg=use_bulk_kg,  # Pass the bulk flag
         )
 
         # Upload document using tenant ingestion service
@@ -846,7 +848,10 @@ async def upload_document(
         if ingest_vector:
             ingestion_types.append("vector database")
         if ingest_graph:
-            ingestion_types.append("knowledge graph")
+            if use_bulk_kg:
+                ingestion_types.append("knowledge graph (BULK)")
+            else:
+                ingestion_types.append("knowledge graph")
 
         logger.info(
             f"Document upload for tenant {tenant_id_str}: {file.filename} -> {' + '.join(ingestion_types)}"

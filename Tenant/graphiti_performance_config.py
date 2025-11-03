@@ -117,7 +117,7 @@ class GraphitiPerformanceConfig:
             timeout=60,
             max_content_length=1200,
             preserve_sentence_boundaries=True,
-            batch_size=2,
+            batch_size=3,
             enable_batch_optimization=True,
             log_timing=True,
             log_performance_warnings=True,
@@ -252,5 +252,5 @@ def get_default_config() -> GraphitiPerformanceConfig:
     """Get the default configuration instance."""
     global _default_config
     if _default_config is None:
-        _default_config = GraphitiPerformanceConfig.get_optimized_config()
+        _default_config = GraphitiPerformanceConfig.get_balanced_config()
     return _default_config

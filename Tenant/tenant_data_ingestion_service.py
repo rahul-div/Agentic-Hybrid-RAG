@@ -424,6 +424,7 @@ class TenantDataIngestionService:
         document_id: str,
         document: DocumentInput,
         chunks: List[DocumentChunk],
+        use_bulk: bool = None,
     ) -> tuple[bool, str | None]:
         """
         Add pre-existing chunks to tenant's graph namespace via Graphiti using production-ready robust ingestion.
@@ -436,6 +437,7 @@ class TenantDataIngestionService:
             document_id: ID of the document
             document: Document content
             chunks: Pre-existing chunks to add to graph
+            use_bulk: Whether to use bulk ingestion mode (if None, uses document.use_bulk_kg)
 
         Returns:
             Tuple of (success: bool, episodes_created_count: str | None)
@@ -470,11 +472,17 @@ class TenantDataIngestionService:
                     }
                 )
 
-            # Use the new PRODUCTION-READY robust ingestion method
+            # Use the new PRODUCTION-READY robust ingestion method with bulk support
+            use_bulk_mode = (
+                use_bulk
+                if use_bulk is not None
+                else getattr(document, "use_bulk_kg", False)
+            )
             results = await deps.shared_graphiti_client.ingest_tenant_chunks_into_graph(
                 tenant_id=deps.tenant_id,
                 doc_name=document.title,
                 chunks=chunk_data,
+                use_bulk=use_bulk_mode,
             )
 
             success = results.get("episodes_ingested", 0) > 0
@@ -566,11 +574,13 @@ class TenantDataIngestionService:
                     }
                 )
 
-            # Use the new PRODUCTION-READY robust ingestion method
+            # Use the new PRODUCTION-READY robust ingestion method with document's bulk setting
+            use_bulk_mode = getattr(document, "use_bulk_kg", False)
             results = await deps.shared_graphiti_client.ingest_tenant_chunks_into_graph(
                 tenant_id=deps.tenant_id,
                 doc_name=document.title,
                 chunks=chunk_data,
+                use_bulk=use_bulk_mode,
             )
 
             success = results.get("episodes_ingested", 0) > 0
