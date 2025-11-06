@@ -286,12 +286,23 @@ class DocumentUploadResponse(BaseModel):
     graph_stored: bool
 
 
+class ChatMessage(BaseModel):
+    """Individual chat message model."""
+
+    role: str  # "user" or "assistant"
+    content: str
+    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    metadata: Optional[Dict[str, Any]] = None
+
+
 class ChatRequest(BaseModel):
     """Chat request model."""
 
     message: str
     session_id: Optional[str] = None
     search_preferences: Optional[Dict[str, Any]] = None
+    include_history: bool = True  # Whether to include conversation history
+    max_history_length: int = 10  # Maximum number of previous messages to include
 
 
 class ChatResponse(BaseModel):
@@ -303,6 +314,10 @@ class ChatResponse(BaseModel):
     sources: List[Dict[str, Any]] = Field(default_factory=list)
     tools_used: List[str] = Field(default_factory=list)
     execution_time: float
+    conversation_history: List[ChatMessage] = Field(
+        default_factory=list
+    )  # Include recent history
+    message_count: int = 0  # Total messages in this session
 
 
 class TenantInfo(BaseModel):
@@ -745,10 +760,27 @@ async def chat(
     chat_request: ChatRequest,
     tenant_context: TenantContext = Depends(get_current_tenant),
 ):
-    """Interactive chat with the RAG agent."""
+    """Interactive chat with the RAG agent with conversation history."""
     start_time = datetime.utcnow()
 
     try:
+        # Import conversation history manager
+        from conversation_history import get_conversation_manager
+
+        conversation_manager = await get_conversation_manager()
+
+        # Generate session_id if not provided
+        session_id = chat_request.session_id or str(uuid.uuid4())
+
+        # Add user message to conversation history
+        await conversation_manager.add_message(
+            tenant_id=str(tenant_context.tenant_id),
+            session_id=session_id,
+            role="user",
+            content=chat_request.message,
+            metadata={"search_preferences": chat_request.search_preferences},
+        )
+
         # Initialize multi-tenant agent with tenant manager and graphiti client
         agent = MultiTenantRAGAgent(
             tenant_manager=tenant_manager,
@@ -767,24 +799,68 @@ async def chat(
         agent_context = TenantContext(
             tenant_id=tenant_uuid,  # Pass UUID, not string
             user_id=tenant_context.user_id,
-            session_id=chat_request.session_id or str(uuid.uuid4()),
+            session_id=session_id,
             metadata=chat_request.search_preferences or {},
         )
 
-        # Get response from agent
-        response = await agent.chat(message=chat_request.message, context=agent_context)
+        # Get conversation history if requested
+        conversation_context = ""
+        if chat_request.include_history:
+            conversation_context = await conversation_manager.get_conversation_context(
+                tenant_id=str(tenant_context.tenant_id),
+                session_id=session_id,
+                max_messages=chat_request.max_history_length,
+            )
+
+        # Prepare enhanced message with conversation context
+        enhanced_message = chat_request.message
+        if conversation_context:
+            enhanced_message = (
+                f"{conversation_context}\n\nCurrent question: {chat_request.message}"
+            )
+
+        # Get response from agent with conversation context
+        response = await agent.chat(message=enhanced_message, context=agent_context)
+
+        # Extract the response text
+        response_text = response.get("response", "")
+
+        # Add assistant response to conversation history
+        await conversation_manager.add_message(
+            tenant_id=str(tenant_context.tenant_id),
+            session_id=session_id,
+            role="assistant",
+            content=response_text,
+            metadata={
+                "sources": response.get("sources", []),
+                "tools_used": response.get("tools_used", []),
+                "execution_time": (datetime.utcnow() - start_time).total_seconds(),
+            },
+        )
+
+        # Get recent conversation history for response
+        recent_history = await conversation_manager.get_conversation_history(
+            tenant_id=str(tenant_context.tenant_id),
+            session_id=session_id,
+            max_messages=5,  # Include last 5 messages in response
+        )
+
+        # Get session info
+        session_info = await conversation_manager.get_session_info(
+            tenant_id=str(tenant_context.tenant_id), session_id=session_id
+        )
 
         execution_time = (datetime.utcnow() - start_time).total_seconds()
 
         return ChatResponse(
-            response=response.get("response", ""),
-            session_id=agent_context.session_id,
-            tenant_id=str(
-                tenant_context.tenant_id
-            ),  # Convert back to string for response
+            response=response_text,
+            session_id=session_id,
+            tenant_id=str(tenant_context.tenant_id),
             sources=response.get("sources", []),
             tools_used=response.get("tools_used", []),
             execution_time=execution_time,
+            conversation_history=[msg.to_dict() for msg in recent_history],
+            message_count=session_info.get("message_count", 0),
         )
 
     except Exception as e:
@@ -812,9 +888,45 @@ async def upload_document(
                 detail="At least one ingestion option (vector or graph) must be selected",
             )
 
-        # Read file content
-        content = await file.read()
-        content_str = content.decode("utf-8", errors="ignore")
+        # Save uploaded file temporarily
+        import tempfile
+        import os
+        from pathlib import Path
+        from universal_document_converter import UniversalDocumentConverter
+
+        with tempfile.NamedTemporaryFile(
+            delete=False, suffix=Path(file.filename or "document").suffix
+        ) as temp_file:
+            content = await file.read()
+            temp_file.write(content)
+            temp_file.flush()
+
+            try:
+                # Convert document to text using universal converter
+                converter = UniversalDocumentConverter()
+
+                if converter.can_convert(temp_file.name):
+                    content_str, was_converted = converter.convert_to_text(
+                        temp_file.name
+                    )
+                    logger.info(f"Document {file.filename} converted: {was_converted}")
+                else:
+                    # Fallback to basic text decoding for unsupported formats
+                    content_str = content.decode("utf-8", errors="ignore")
+                    was_converted = False
+                    logger.warning(
+                        f"Document {file.filename} processed as plain text (unsupported format)"
+                    )
+
+            except Exception as e:
+                logger.error(f"Document conversion failed for {file.filename}: {e}")
+                # Fallback to basic text decoding
+                content_str = content.decode("utf-8", errors="ignore")
+                was_converted = False
+                logger.warning(f"Using fallback text extraction for {file.filename}")
+            finally:
+                # Clean up temporary file
+                os.unlink(temp_file.name)
 
         # Create document upload request with ingestion options
         from tenant_ingestion_models import DocumentInput as ServiceDocumentRequest
@@ -827,6 +939,8 @@ async def upload_document(
                 "original_filename": file.filename,
                 "content_type": file.content_type,
                 "uploaded_at": datetime.utcnow().isoformat(),
+                "was_converted": was_converted,
+                "file_size": len(content),
             },
             ingest_vector=ingest_vector,
             ingest_graph=ingest_graph,
@@ -901,6 +1015,100 @@ async def upload_document(
             )
 
 
+@app.post("/documents/hierarchical", response_model=DocumentUploadResponse)
+async def upload_hierarchical_document(
+    request: Dict[str, Any],
+    tenant_context: TenantContext = Depends(get_current_tenant),
+):
+    """Upload and ingest a hierarchically processed document."""
+    try:
+        # Extract data from request
+        document_title = request.get("document_title", "Untitled Document")
+        hierarchical_chunks = request.get("hierarchical_chunks", [])
+        manifest = request.get("manifest", {})
+        processing_metadata = request.get("processing_metadata", {})
+
+        # Validate inputs
+        if not hierarchical_chunks:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No hierarchical chunks provided",
+            )
+
+        # Convert tenant_id to string if needed
+        tenant_id_str = (
+            tenant_context.tenant_id
+            if isinstance(tenant_context.tenant_id, str)
+            else str(tenant_context.tenant_id)
+        )
+
+        # Log hierarchical ingestion
+        logger.info(
+            f"Hierarchical ingestion for tenant {tenant_id_str}: {document_title} -> {len(hierarchical_chunks)} hierarchical chunks"
+        )
+
+        # Process hierarchical chunks using tenant ingestion service
+        start_time = datetime.utcnow()
+
+        # Create hierarchical ingestion request
+        from tenant_ingestion_models import HierarchicalDocumentInput
+
+        hierarchical_request = HierarchicalDocumentInput(
+            title=document_title,
+            hierarchical_chunks=hierarchical_chunks,
+            manifest=manifest,
+            source="hierarchical_api",
+            metadata={
+                "original_filename": document_title,
+                "uploaded_at": datetime.utcnow().isoformat(),
+                "processing_metadata": processing_metadata,
+                "ingestion_type": "hierarchical",
+                "total_sections": len(hierarchical_chunks),
+            },
+        )
+
+        # Ingest hierarchical document
+        ingestion_result = await tenant_manager.ingestion_service.ingest_hierarchical_document_for_tenant(
+            tenant_id=tenant_id_str,
+            document=hierarchical_request,
+        )
+
+        processing_time = (datetime.utcnow() - start_time).total_seconds() * 1000
+
+        return DocumentUploadResponse(
+            document_id=ingestion_result.document_id,
+            filename=document_title,
+            tenant_id=tenant_id_str,
+            status="uploaded",
+            uploaded_at=datetime.utcnow(),
+            chunks_created=ingestion_result.chunks_created,
+            processing_time_ms=processing_time,
+            vector_stored=ingestion_result.vector_stored,
+            graph_stored=False,  # Hierarchical is vector-only for now
+        )
+
+    except Exception as e:
+        error_msg = str(e)
+        logger.error(f"Hierarchical document upload failed: {e}")
+
+        # Check for specific API quota issues
+        if (
+            "quota" in error_msg.lower()
+            or "rate limit" in error_msg.lower()
+            or "429" in error_msg
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="API quota exhausted. Please wait a few minutes or upgrade your Gemini API plan. "
+                "Check https://ai.google.dev/gemini-api/docs/rate-limits for more details.",
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Hierarchical document upload failed: {str(e)}",
+            )
+
+
 @app.get("/")
 async def root():
     """Root endpoint with API information."""
@@ -915,11 +1123,139 @@ async def root():
             "tenant_info": "/tenants/info",
             "search": "/search",
             "chat": "/chat",
+            "chat_sessions": "GET /chat/sessions",
+            "chat_history": "GET /chat/sessions/{session_id}/history",
+            "clear_session": "DELETE /chat/sessions/{session_id}",
+            "clear_all_sessions": "DELETE /chat/sessions",
             "upload_document": "POST /documents",
+            "upload_hierarchical_document": "POST /documents/hierarchical",
         },
         "docs": "/docs",
         "redoc": "/redoc",
     }
+
+
+# New conversation management endpoints
+
+
+@app.get("/chat/sessions")
+async def get_chat_sessions(
+    tenant_context: TenantContext = Depends(get_current_tenant),
+):
+    """Get all chat sessions for the current tenant."""
+    try:
+        from conversation_history import get_conversation_manager
+
+        conversation_manager = await get_conversation_manager()
+
+        sessions = await conversation_manager.list_sessions(
+            str(tenant_context.tenant_id)
+        )
+
+        return {
+            "sessions": sessions,
+            "tenant_id": str(tenant_context.tenant_id),
+            "total_sessions": len(sessions),
+        }
+    except Exception as e:
+        logger.error(f"Error fetching chat sessions: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch chat sessions",
+        )
+
+
+@app.get("/chat/sessions/{session_id}/history")
+async def get_session_history(
+    session_id: str,
+    max_messages: int = 50,
+    tenant_context: TenantContext = Depends(get_current_tenant),
+):
+    """Get conversation history for a specific session."""
+    try:
+        from conversation_history import get_conversation_manager
+
+        conversation_manager = await get_conversation_manager()
+
+        messages = await conversation_manager.get_conversation_history(
+            tenant_id=str(tenant_context.tenant_id),
+            session_id=session_id,
+            max_messages=max_messages,
+        )
+
+        session_info = await conversation_manager.get_session_info(
+            tenant_id=str(tenant_context.tenant_id), session_id=session_id
+        )
+
+        return {
+            "session_id": session_id,
+            "messages": [msg.to_dict() for msg in messages],
+            "session_info": session_info,
+            "message_count": len(messages),
+        }
+    except Exception as e:
+        logger.error(f"Error fetching session history: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch session history",
+        )
+
+
+@app.delete("/chat/sessions/{session_id}")
+async def clear_chat_session(
+    session_id: str,
+    tenant_context: TenantContext = Depends(get_current_tenant),
+):
+    """Clear a specific chat session."""
+    try:
+        from conversation_history import get_conversation_manager
+
+        conversation_manager = await get_conversation_manager()
+
+        success = await conversation_manager.clear_session(
+            tenant_id=str(tenant_context.tenant_id), session_id=session_id
+        )
+
+        if success:
+            return {"message": f"Session {session_id} cleared successfully"}
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Session not found"
+            )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error clearing session: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to clear session",
+        )
+
+
+@app.delete("/chat/sessions")
+async def clear_all_chat_sessions(
+    tenant_context: TenantContext = Depends(get_current_tenant),
+):
+    """Clear all chat sessions for the current tenant."""
+    try:
+        from conversation_history import get_conversation_manager
+
+        conversation_manager = await get_conversation_manager()
+
+        cleared_count = await conversation_manager.clear_tenant_sessions(
+            tenant_id=str(tenant_context.tenant_id)
+        )
+
+        return {
+            "message": f"Cleared {cleared_count} sessions",
+            "cleared_sessions": cleared_count,
+        }
+    except Exception as e:
+        logger.error(f"Error clearing all sessions: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to clear sessions",
+        )
 
 
 if __name__ == "__main__":

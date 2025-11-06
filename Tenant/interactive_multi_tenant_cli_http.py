@@ -337,18 +337,24 @@ class HTTPMultiTenantCLI:
                     break
 
     async def chat_mode(self):
-        """Interactive chat mode using API endpoint."""
+        """Interactive chat mode using API endpoint with conversation history."""
         if not self.jwt_token:
             console.print("❌ [bold red]Not authenticated[/bold red]")
             return
 
         console.print("\n💬 [bold cyan]Chat Mode - Type 'exit' to quit[/bold cyan]")
         console.print("Ask questions about your documents and knowledge base.")
+        console.print("[dim]Commands: 'exit', 'clear', 'history', 'sessions'[/dim]")
         console.print(
             "[dim]Tip: Use arrow keys to navigate and edit your input[/dim]\n"
         )
 
         session_id = str(uuid.uuid4())
+        conversation_history = []
+        message_count = 0
+
+        # Show session info
+        console.print(f"[dim]Session ID: {session_id[:8]}...[/dim]")
 
         while True:
             try:
@@ -365,6 +371,84 @@ class HTTPMultiTenantCLI:
                 if message.lower() in ["exit", "quit", "bye"]:
                     console.print("👋 [yellow]Goodbye![/yellow]")
                     break
+                elif message.lower() == "clear":
+                    # Clear current session
+                    try:
+                        response = await self.client.delete(
+                            f"{self.api_base_url}/chat/sessions/{session_id}"
+                        )
+                        if response.status_code == 200:
+                            console.print("✅ [green]Session cleared[/green]")
+                            conversation_history.clear()
+                            message_count = 0
+                            session_id = str(uuid.uuid4())  # Start new session
+                            console.print(
+                                f"[dim]New Session ID: {session_id[:8]}...[/dim]"
+                            )
+                        else:
+                            console.print("⚠️ [yellow]Failed to clear session[/yellow]")
+                    except Exception as e:
+                        console.print(f"❌ [red]Error clearing session: {e}[/red]")
+                    continue
+                elif message.lower() == "history":
+                    # Show conversation history
+                    if conversation_history:
+                        console.print(
+                            "\n📝 [bold cyan]Conversation History:[/bold cyan]"
+                        )
+                        for i, msg in enumerate(conversation_history[-10:], 1):
+                            role = "🧑 You" if msg["role"] == "user" else "🤖 Assistant"
+                            content = (
+                                msg["content"][:100] + "..."
+                                if len(msg["content"]) > 100
+                                else msg["content"]
+                            )
+                            timestamp = (
+                                msg.get("timestamp", "")[:19]
+                                if msg.get("timestamp")
+                                else ""
+                            )
+                            console.print(
+                                f"  {i}. {role}: {content} [dim]({timestamp})[/dim]"
+                            )
+                    else:
+                        console.print("📝 [yellow]No conversation history yet[/yellow]")
+                    continue
+                elif message.lower() == "sessions":
+                    # List all sessions
+                    try:
+                        response = await self.client.get(
+                            f"{self.api_base_url}/chat/sessions"
+                        )
+                        if response.status_code == 200:
+                            sessions_data = response.json()
+                            sessions = sessions_data.get("sessions", [])
+                            if sessions:
+                                console.print(
+                                    f"\n📂 [bold cyan]Your Chat Sessions ({len(sessions)}):[/bold cyan]"
+                                )
+                                for i, session in enumerate(
+                                    sessions[:5], 1
+                                ):  # Show top 5
+                                    session_short = session["session_id"][:8]
+                                    msg_count = session["message_count"]
+                                    last_activity = (
+                                        session.get("last_activity", "")[:19]
+                                        if session.get("last_activity")
+                                        else ""
+                                    )
+                                    console.print(
+                                        f"  {i}. {session_short}... - {msg_count} messages [dim]({last_activity})[/dim]"
+                                    )
+                            else:
+                                console.print(
+                                    "📂 [yellow]No previous sessions found[/yellow]"
+                                )
+                        else:
+                            console.print("❌ [red]Failed to fetch sessions[/red]")
+                    except Exception as e:
+                        console.print(f"❌ [red]Error fetching sessions: {e}[/red]")
+                    continue
 
                 # Show typing indicator
                 with Progress(
@@ -377,8 +461,13 @@ class HTTPMultiTenantCLI:
 
                     start_time = datetime.now()
 
-                    # Send chat request to API
-                    chat_data = {"message": message, "session_id": session_id}
+                    # Send chat request to API with conversation history
+                    chat_data = {
+                        "message": message,
+                        "session_id": session_id,
+                        "include_history": True,
+                        "max_history_length": 10,
+                    }
 
                     try:
                         response = await self.client.post(
@@ -396,13 +485,21 @@ class HTTPMultiTenantCLI:
                             sources = chat_result.get("sources", [])
                             tools_used = chat_result.get("tools_used", [])
                             api_execution_time = chat_result.get("execution_time", 0)
+                            returned_history = chat_result.get(
+                                "conversation_history", []
+                            )
+                            message_count = chat_result.get("message_count", 0)
+
+                            # Update local conversation history
+                            if returned_history:
+                                conversation_history = returned_history
 
                             # Display clean conversational response
                             console.print(f"\n🤖 **Assistant**: {response_text}")
 
-                            # Add execution time information
+                            # Add execution time and session information
                             console.print(
-                                f"[dim]   ⏱️ API: {api_execution_time:.2f}s, Total: {execution_time:.2f}s[/dim]"
+                                f"[dim]   ⏱️ API: {api_execution_time:.2f}s, Total: {execution_time:.2f}s | Messages: {message_count}[/dim]"
                             )
 
                             # Show tools used if available
@@ -577,33 +674,80 @@ class HTTPMultiTenantCLI:
             # Get file info
             filename = os.path.basename(file_path)
             file_size = os.path.getsize(file_path)
+            file_ext = os.path.splitext(filename)[1].lower()
 
             console.print(f"📁 File: {filename}")
             console.print(f"📏 Size: {file_size:,} bytes")
 
+            # Check file type and show compatibility info
+            supported_text_formats = {".txt", ".md", ".markdown", ".rst"}
+            supported_conversion_formats = {
+                ".pdf",
+                ".docx",
+                ".doc",
+                ".pptx",
+                ".ppt",
+                ".xlsx",
+                ".xls",
+                ".html",
+                ".htm",
+                ".rtf",
+                ".odt",
+                ".ods",
+                ".odp",
+            }
+
+            if file_ext in supported_text_formats:
+                console.print(
+                    "✅ [green]Text format - directly supported by all ingestion options[/green]"
+                )
+            elif file_ext in supported_conversion_formats:
+                console.print(
+                    "✅ [green]Document format - supported by all ingestion options with conversion[/green]"
+                )
+            else:
+                console.print(
+                    "⚠️  [yellow]Unknown format - will attempt text extraction[/yellow]"
+                )
+
             # Ingestion options
             console.print("\n🛠️  [bold yellow]Ingestion Options[/bold yellow]")
             console.print("Choose what to ingest into:")
-            console.print("  1. 🗃️  Vector Database only (fast, for search)")
-            console.print("  2. 🕸️  Knowledge Graph only (slow, for relationships)")
-            console.print("  3. 🚀 Both Vector DB + Knowledge Graph (recommended)")
             console.print(
-                "  4. ⚡ Both Vector DB + Knowledge Graph (BULK mode - fastest)"
+                "  1. 🗃️  Vector Database only (fast, for search) - supports all file formats"
+            )
+            console.print(
+                "  2. 🕸️  Knowledge Graph only (slow, for relationships) - supports all file formats"
+            )
+            console.print(
+                "  3. 🚀 Both Vector DB + Knowledge Graph (recommended) - supports all file formats"
+            )
+            console.print(
+                "  4. ⚡ Both Vector DB + Knowledge Graph (BULK mode - fastest) - supports all file formats"
+            )
+            console.print(
+                "  5. 🌳 Hierarchical Vector Ingestion (structured documents) - supports all file formats"
             )
 
             ingestion_choice = Prompt.ask(
-                "Select ingestion option", choices=["1", "2", "3", "4"], default="3"
+                "Select ingestion option",
+                choices=["1", "2", "3", "4", "5"],
+                default="3",
             )
 
             # Set ingestion flags based on choice
             ingest_vector = ingestion_choice in ["1", "3", "4"]
             ingest_graph = ingestion_choice in ["2", "3", "4"]
             use_bulk_kg = ingestion_choice == "4"  # Use bulk mode for KG
+            use_hierarchical = ingestion_choice == "5"  # Use hierarchical ingestion
 
             # Show selected options with time estimates
             options_text = []
             time_estimate = ""
-            if ingest_vector and ingest_graph:
+            if use_hierarchical:
+                options_text.append("🌳 Hierarchical Vector Database")
+                time_estimate = " (structured processing: 30-90 seconds)"
+            elif ingest_vector and ingest_graph:
                 if use_bulk_kg:
                     options_text.append("🗃️ Vector Database")
                     options_text.append("⚡ Knowledge Graph (BULK)")
@@ -622,7 +766,6 @@ class HTTPMultiTenantCLI:
                 else:
                     options_text.append("🕸️ Knowledge Graph")
                     time_estimate = " (may take 1-2 minutes)"
-                time_estimate = " (may take 1-2 minutes)"
 
             console.print(f"📝 Selected: {' + '.join(options_text)}{time_estimate}")
 
@@ -640,7 +783,9 @@ class HTTPMultiTenantCLI:
                 console=console,
             ) as progress:
                 task_description = "Uploading and processing document"
-                if ingest_graph and not ingest_vector:
+                if use_hierarchical:
+                    task_description += " (hierarchical processing may take longer)"
+                elif ingest_graph and not ingest_vector:
                     task_description += " (graph processing may take longer)"
                 elif ingest_vector and ingest_graph:
                     task_description += " (full processing may take longer)"
@@ -648,82 +793,22 @@ class HTTPMultiTenantCLI:
                 task = progress.add_task(task_description + "...", total=None)
 
                 try:
-                    # Read and upload file
-                    with open(file_path, "rb") as file:
-                        files = {"file": (filename, file, "text/plain")}
-                        data = {
-                            "ingest_vector": str(ingest_vector).lower(),
-                            "ingest_graph": str(ingest_graph).lower(),
-                            "use_bulk_kg": str(
-                                use_bulk_kg
-                            ).lower(),  # New bulk mode flag
-                        }
-
-                        response = await self.upload_client.post(
-                            f"{self.api_base_url}/documents", files=files, data=data
+                    if use_hierarchical:
+                        # Handle hierarchical ingestion
+                        await self._handle_hierarchical_ingestion(
+                            file_path, filename, progress, task
                         )
-
-                    progress.update(task, completed=True)
-
-                    if response.status_code == 200:
-                        upload_result = response.json()
-
-                        console.print(
-                            "✅ [bold green]Document uploaded successfully![/bold green]"
-                        )
-
-                        # Display upload results
-                        table = Table(title="Upload Results")
-                        table.add_column("Property", style="cyan")
-                        table.add_column("Value", style="green")
-
-                        table.add_row("Document ID", upload_result["document_id"])
-                        table.add_row("Filename", upload_result["filename"])
-                        table.add_row("Tenant ID", upload_result["tenant_id"])
-                        table.add_row("Status", upload_result["status"])
-                        table.add_row("Uploaded At", str(upload_result["uploaded_at"]))
-                        table.add_row(
-                            "Chunks Created", str(upload_result["chunks_created"])
-                        )
-                        table.add_row(
-                            "Processing Time",
-                            f"{upload_result['processing_time_ms']:.1f}ms",
-                        )
-                        table.add_row(
-                            "Vector Stored",
-                            "✅" if upload_result["vector_stored"] else "❌",
-                        )
-                        table.add_row(
-                            "Graph Stored",
-                            "✅" if upload_result["graph_stored"] else "❌",
-                        )
-
-                        console.print(table)
-
-                        # Show what was actually processed
-                        processed_text = []
-                        if upload_result["vector_stored"]:
-                            processed_text.append("🗃️ vector database")
-                        if upload_result["graph_stored"]:
-                            processed_text.append("🕸️ knowledge graph")
-
-                        if processed_text:
-                            console.print(
-                                f"\n🎉 [bold green]Document processed into: {' + '.join(processed_text)}[/bold green]"
-                            )
-                            console.print(
-                                "📊 [dim]Your document is now available for search and chat![/dim]"
-                            )
-                        else:
-                            console.print(
-                                "\n⚠️  [yellow]Warning: Document uploaded but no processing completed[/yellow]"
-                            )
-
                     else:
-                        error_detail = response.json().get(
-                            "detail", "Document upload failed"
+                        # Handle regular ingestion
+                        await self._handle_regular_ingestion(
+                            file_path,
+                            filename,
+                            ingest_vector,
+                            ingest_graph,
+                            use_bulk_kg,
+                            progress,
+                            task,
                         )
-                        console.print(f"❌ [bold red]{error_detail}[/bold red]")
 
                 except httpx.TimeoutException:
                     console.print("⏱️ [bold yellow]Upload timed out[/bold yellow]")
@@ -740,6 +825,304 @@ class HTTPMultiTenantCLI:
 
         except Exception as e:
             console.print(f"❌ [bold red]Error: {e}[/bold red]")
+
+    async def _handle_regular_ingestion(
+        self,
+        file_path: str,
+        filename: str,
+        ingest_vector: bool,
+        ingest_graph: bool,
+        use_bulk_kg: bool,
+        progress,
+        task,
+    ):
+        """Handle regular document upload and ingestion."""
+        import mimetypes
+
+        # Determine appropriate MIME type
+        mime_type, _ = mimetypes.guess_type(file_path)
+        if not mime_type:
+            # Default based on file extension
+            ext = os.path.splitext(filename)[1].lower()
+            if ext in [".pdf"]:
+                mime_type = "application/pdf"
+            elif ext in [".docx"]:
+                mime_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            elif ext in [".doc"]:
+                mime_type = "application/msword"
+            elif ext in [".txt", ".md"]:
+                mime_type = "text/plain"
+            else:
+                mime_type = "application/octet-stream"
+
+        # Read and upload file
+        with open(file_path, "rb") as file:
+            files = {"file": (filename, file, mime_type)}
+            data = {
+                "ingest_vector": str(ingest_vector).lower(),
+                "ingest_graph": str(ingest_graph).lower(),
+                "use_bulk_kg": str(use_bulk_kg).lower(),
+            }
+
+            response = await self.upload_client.post(
+                f"{self.api_base_url}/documents", files=files, data=data
+            )
+
+        progress.update(task, completed=True)
+
+        if response.status_code == 200:
+            upload_result = response.json()
+            await self._display_upload_results(upload_result, "regular")
+        else:
+            error_detail = response.json().get("detail", "Document upload failed")
+            console.print(f"❌ [bold red]{error_detail}[/bold red]")
+
+    async def _handle_hierarchical_ingestion(
+        self, file_path: str, filename: str, progress, task
+    ):
+        """Handle hierarchical document ingestion using local processing."""
+        try:
+            # Import hierarchical ingestion modules
+            import sys
+            import os
+
+            current_dir = os.path.dirname(os.path.abspath(__file__))
+            sys.path.append(current_dir)
+
+            from hierarchical_api_client import HierarchicalIngestion
+
+            # Look for hierarchical preprocessor
+            try:
+                from hierarchical_preprocessor_wrapper import (
+                    HierarchicalMarkdownPreprocessor,
+                )
+
+                console.print("📦 [dim]Using hierarchical preprocessor wrapper[/dim]")
+            except ImportError:
+                # Try importing from parent directory or existing modules
+                try:
+                    console.print(
+                        "📦 [dim]Trying direct import from parent directory[/dim]"
+                    )
+                    # Import the function directly from the parent script
+                    parent_dir = os.path.dirname(current_dir)
+                    sys.path.append(parent_dir)
+
+                    # Import the main function from the script
+                    import hierarchical_markdown_prep
+
+                    # Create a simple wrapper class
+                    class HierarchicalMarkdownPreprocessor:
+                        def process_document(
+                            self,
+                            input_path,
+                            output_dir,
+                            prefer="auto",
+                            max_level=6,
+                            max_title_len=60,
+                            clean=True,
+                        ):
+                            try:
+                                import subprocess
+                                from pathlib import Path
+
+                                # Build command to run the script
+                                script_path = os.path.join(
+                                    parent_dir, "hierarchical_markdown_prep.py"
+                                )
+                                cmd = [sys.executable, script_path, input_path]
+                                cmd.extend(["--out", output_dir])
+                                cmd.extend(["--prefer", prefer])
+                                cmd.extend(["--max-level", str(max_level)])
+                                cmd.extend(["--max-title-len", str(max_title_len)])
+
+                                if clean:
+                                    cmd.append("--clean")
+
+                                console.print(
+                                    f"📝 [dim]Running: {' '.join(cmd[:3])}...[/dim]"
+                                )
+                                result = subprocess.run(
+                                    cmd, capture_output=True, text=True, check=True
+                                )
+
+                                # Check if output was created
+                                manifest_path = Path(output_dir) / "manifest.json"
+                                return manifest_path.exists()
+
+                            except Exception as e:
+                                console.print(f"❌ [red]Preprocessing error: {e}[/red]")
+                                return False
+
+                except ImportError as e:
+                    console.print(
+                        f"❌ [red]Could not import hierarchical preprocessor: {e}[/red]"
+                    )
+                    raise
+
+            # Create temporary output directory
+            import tempfile
+            import shutil
+
+            temp_dir = tempfile.mkdtemp(prefix="hierarchical_")
+
+            try:
+                progress.advance(task)
+
+                # Check if the file is already in a hierarchical output directory
+                file_parent_dir = os.path.dirname(file_path)
+                manifest_path = os.path.join(file_parent_dir, "manifest.json")
+                using_existing_dir = False
+
+                if os.path.exists(manifest_path):
+                    # File is already in a processed hierarchical directory
+                    console.print(
+                        "📁 [green]Detected already processed hierarchical directory[/green]"
+                    )
+                    temp_dir = file_parent_dir  # Use the existing directory
+                    using_existing_dir = True
+                    success = True
+                else:
+                    # Step 1: Preprocess document into hierarchical structure
+                    console.print(
+                        "🔄 [yellow]Starting hierarchical preprocessing...[/yellow]"
+                    )
+                    preprocessor = HierarchicalMarkdownPreprocessor()
+                    success = preprocessor.process_document(file_path, temp_dir)
+
+                    if success:
+                        console.print(
+                            "✅ [green]Hierarchical preprocessing completed[/green]"
+                        )
+
+                        # Verify that manifest was actually created
+                        manifest_check = os.path.join(temp_dir, "manifest.json")
+                        if os.path.exists(manifest_check):
+                            console.print("✅ [green]Manifest file verified[/green]")
+                        else:
+                            console.print(
+                                "❌ [red]Manifest file not found after preprocessing[/red]"
+                            )
+                            success = False
+                    else:
+                        console.print("❌ [red]Hierarchical preprocessing failed[/red]")
+
+                if not success:
+                    console.print(
+                        "❌ [bold red]Failed to preprocess document hierarchically[/bold red]"
+                    )
+                    return
+
+                progress.advance(task)
+
+                # Step 2: Ingest hierarchically using the processed files
+                hierarchical_ingester = HierarchicalIngestion(
+                    tenant_id=self.current_tenant_id,
+                    api_base_url=self.api_base_url,
+                    jwt_token=self.jwt_token,
+                )
+
+                # Ingest the hierarchical structure
+                result = await hierarchical_ingester.ingest_hierarchical_document(
+                    processed_dir=temp_dir, document_title=filename
+                )
+
+                progress.update(task, completed=True)
+
+                if result.get("success"):
+                    await self._display_upload_results(result, "hierarchical")
+                else:
+                    console.print(
+                        f"❌ [bold red]Hierarchical ingestion failed: {result.get('error', 'Unknown error')}[/bold red]"
+                    )
+
+            finally:
+                # Clean up temporary directory only if we created it
+                if not using_existing_dir:
+                    shutil.rmtree(temp_dir, ignore_errors=True)
+
+        except ImportError as e:
+            console.print(
+                f"❌ [bold red]Hierarchical ingestion not available: {e}[/bold red]"
+            )
+            console.print(
+                "[dim]Make sure hierarchical_api_client.py and hierarchical_markdown_prep.py are available[/dim]"
+            )
+        except Exception as e:
+            console.print(f"❌ [bold red]Hierarchical ingestion error: {e}[/bold red]")
+
+    async def _display_upload_results(self, upload_result: dict, ingestion_type: str):
+        """Display upload results in a formatted table."""
+        console.print("✅ [bold green]Document uploaded successfully![/bold green]")
+
+        # Display upload results
+        table = Table(title="Upload Results")
+        table.add_column("Property", style="cyan")
+        table.add_column("Value", style="green")
+
+        if ingestion_type == "hierarchical":
+            table.add_row("Document ID", upload_result.get("document_id", "N/A"))
+            table.add_row("Filename", upload_result.get("filename", "N/A"))
+            table.add_row("Tenant ID", self.current_tenant_id)
+            table.add_row("Status", "uploaded")
+            table.add_row("Processing Type", "🌳 Hierarchical")
+            table.add_row(
+                "Sections Processed", str(upload_result.get("sections_processed", 0))
+            )
+            table.add_row("Chunks Created", str(upload_result.get("chunks_created", 0)))
+            table.add_row(
+                "Processing Time", f"{upload_result.get('processing_time_ms', 0):.1f}ms"
+            )
+            table.add_row(
+                "Vector Stored",
+                "✅" if upload_result.get("vector_stored", False) else "❌",
+            )
+            table.add_row(
+                "Hierarchical Structure",
+                "✅" if upload_result.get("hierarchical_stored", False) else "❌",
+            )
+        else:
+            # Regular upload result display
+            table.add_row("Document ID", upload_result["document_id"])
+            table.add_row("Filename", upload_result["filename"])
+            table.add_row("Tenant ID", upload_result["tenant_id"])
+            table.add_row("Status", upload_result["status"])
+            table.add_row("Uploaded At", str(upload_result["uploaded_at"]))
+            table.add_row("Chunks Created", str(upload_result["chunks_created"]))
+            table.add_row(
+                "Processing Time", f"{upload_result['processing_time_ms']:.1f}ms"
+            )
+            table.add_row(
+                "Vector Stored", "✅" if upload_result["vector_stored"] else "❌"
+            )
+            table.add_row(
+                "Graph Stored", "✅" if upload_result["graph_stored"] else "❌"
+            )
+
+        console.print(table)
+
+        # Show what was actually processed
+        processed_text = []
+        if ingestion_type == "hierarchical":
+            if upload_result.get("vector_stored", False):
+                processed_text.append("🌳 hierarchical vector database")
+        else:
+            if upload_result["vector_stored"]:
+                processed_text.append("🗃️ vector database")
+            if upload_result["graph_stored"]:
+                processed_text.append("🕸️ knowledge graph")
+
+        if processed_text:
+            console.print(
+                f"\n🎉 [bold green]Document processed into: {' + '.join(processed_text)}[/bold green]"
+            )
+            console.print(
+                "📊 [dim]Your document is now available for search and chat![/dim]"
+            )
+        else:
+            console.print(
+                "\n⚠️  [yellow]Warning: Document uploaded but no processing completed[/yellow]"
+            )
 
     async def main_menu(self):
         """Main interactive menu."""

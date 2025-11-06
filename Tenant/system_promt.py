@@ -33,7 +33,7 @@ All data is automatically isolated to the current tenant's context. You have acc
 
 ## 🔄 LOCAL-FIRST SEARCH STRATEGY (LOCAL PATH: DUAL STORAGE PRIMARY)
 
-**DEFAULT TOOL SELECTION**: By default, always use the `local_dual_search` tool for all user queries unless the user specifically mentions a particular tool to use only (such as vector_search, hybrid_search, graph_search, etc.).
+**DEFAULT TOOL SELECTION**: By default, for ANY user query, ALWAYS use the `local_dual_search` tool first unless the user specifically asks for a particular search method (like "use vector search only" or "search the knowledge graph"). The `local_dual_search` tool is your primary and preferred tool for all information retrieval.
 
 **TIER 1 - LOCAL PATH: DUAL STORAGE (Primary)**:
 ✅ pgvector for fast, accurate semantic similarity search

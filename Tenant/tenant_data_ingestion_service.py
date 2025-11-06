@@ -29,6 +29,7 @@ from tenant_ingestion_models import (
     TenantAgentDependencies,
     IngestionError,
     BatchIngestionError,
+    HierarchicalDocumentInput,
 )
 from tenant_manager import TenantManager
 from tenant_graphiti_client import GraphEpisode
@@ -1170,5 +1171,335 @@ class TenantDataIngestionService:
             return False
 
         return True
+
+    async def ingest_chunk_to_vector_db(
+        self, tenant_id: str, content: str, metadata: Dict[str, Any]
+    ) -> bool:
+        """
+        Ingest a pre-processed hierarchical chunk directly to vector database
+
+        Args:
+            tenant_id: The tenant identifier
+            content: Pre-processed chunk content with hierarchical context
+            metadata: Enhanced metadata from hierarchical processing
+
+        Returns:
+            bool: True if ingestion successful, False otherwise
+        """
+        try:
+            # Get tenant dependencies
+            deps = await self.tenant_manager.get_tenant_dependencies(tenant_id)
+            if not deps:
+                logger.error(f"Failed to get dependencies for tenant {tenant_id}")
+                return False
+
+            # Generate embedding for the hierarchical chunk
+            embeddings = await self.embedding_generator.generate_embeddings([content])
+
+            if not embeddings or len(embeddings) == 0:
+                logger.error(f"Failed to generate embedding for hierarchical chunk")
+                return False
+
+            embedding = embeddings[0]
+
+            # Validate embedding
+            if not self._validate_embedding(embedding):
+                logger.error(f"Invalid embedding generated for hierarchical chunk")
+                return False
+
+            # Create chunk object with hierarchical metadata
+            chunk_id = str(uuid.uuid4())
+
+            # Store chunk in tenant database
+            conn = await asyncpg.connect(deps.tenant_database_url)
+
+            try:
+                # Serialize metadata to JSON
+                metadata_json = json.dumps(metadata)
+
+                await conn.execute(
+                    """
+                    INSERT INTO chunks (
+                        id, document_id, content, embedding, 
+                        chunk_index, metadata, created_at
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, NOW())
+                    """,
+                    chunk_id,
+                    metadata.get(
+                        "document_name", "hierarchical_doc"
+                    ),  # Use doc name as document_id
+                    content,
+                    embedding,
+                    metadata.get("chunk_index", 0),
+                    metadata_json,
+                )
+
+                logger.debug(
+                    f"Stored hierarchical chunk {chunk_id} for tenant {tenant_id}, "
+                    f"section {metadata.get('section_number', 'unknown')}"
+                )
+
+                return True
+
+            finally:
+                await conn.close()
+
+        except Exception as e:
+            logger.error(f"Failed to ingest hierarchical chunk: {str(e)}")
+            return False
+
+    async def ingest_hierarchical_document_batch(
+        self, tenant_id: str, chunks_data: List[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        """
+        Batch ingest hierarchical chunks for better performance
+
+        Args:
+            tenant_id: The tenant identifier
+            chunks_data: List of chunk dictionaries with content and metadata
+
+        Returns:
+            Dict with ingestion statistics
+        """
+        stats = {
+            "total_chunks": len(chunks_data),
+            "successful_chunks": 0,
+            "failed_chunks": 0,
+            "processing_time_ms": 0,
+        }
+
+        start_time = time.time()
+
+        try:  # Get tenant dependencies
+            logger.info(f"Getting tenant dependencies for {tenant_id}")
+            deps = await TenantAgentDependencies.create_for_tenant(
+                tenant_id=tenant_id,
+                tenant_manager=self.tenant_manager,
+                shared_graphiti_client=self.tenant_manager.graphiti_client,
+            )
+            if not deps:
+                logger.error(f"Failed to get dependencies for tenant {tenant_id}")
+                return stats
+
+            logger.info(f"Successfully got tenant dependencies for {tenant_id}")
+
+            # Process chunks in batches for efficiency
+            batch_size = 10
+            logger.info(
+                f"Processing {len(chunks_data)} chunks in batches of {batch_size}"
+            )
+
+            for i in range(0, len(chunks_data), batch_size):
+                batch = chunks_data[i : i + batch_size]
+                logger.info(
+                    f"Processing batch {i // batch_size + 1}: {len(batch)} chunks"
+                )
+
+                # Extract content for batch embedding generation
+                contents = [chunk_data["content"] for chunk_data in batch]
+                logger.info(f"Extracted {len(contents)} content strings for embedding")
+
+                # Generate embeddings for the batch
+                logger.info("Generating embeddings...")
+                embeddings = await self.embedder.generate_embeddings_batch(contents)
+                logger.info(
+                    f"Generated {len(embeddings) if embeddings else 0} embeddings"
+                )
+
+                if not embeddings or len(embeddings) != len(batch):
+                    logger.error(
+                        f"Embedding generation failed for batch {i // batch_size + 1}"
+                    )
+                    stats["failed_chunks"] += len(batch)
+                    continue
+
+                # Store each chunk in the batch
+                conn = await asyncpg.connect(deps.tenant_database_url)
+
+                try:
+                    for chunk_data, embedding in zip(batch, embeddings):
+                        if not self.embedder._is_valid_embedding(embedding):
+                            stats["failed_chunks"] += 1
+                            continue
+
+                        chunk_id = str(uuid.uuid4())
+                        content = chunk_data["content"]
+                        metadata = chunk_data["metadata"]
+                        metadata_json = json.dumps(metadata)
+
+                        # Convert embedding list to PostgreSQL vector format
+                        if isinstance(embedding, list):
+                            embedding_str = "[" + ",".join(map(str, embedding)) + "]"
+                        else:
+                            embedding_str = str(embedding)
+
+                        await conn.execute(
+                            """
+                            INSERT INTO chunks (
+                                id, document_id, content, embedding, 
+                                chunk_index, metadata, created_at
+                            )
+                            VALUES ($1, $2, $3, $4::vector, $5, $6, NOW())
+                            """,
+                            chunk_id,
+                            metadata.get("document_id", "hierarchical_doc"),
+                            content,
+                            embedding_str,
+                            metadata.get("chunk_index", 0),
+                            metadata_json,
+                        )
+
+                        stats["successful_chunks"] += 1
+
+                finally:
+                    await conn.close()
+
+                # Rate limiting between batches
+                await asyncio.sleep(0.1)
+
+        except Exception as e:
+            logger.error(f"Batch hierarchical ingestion failed: {str(e)}")
+
+        stats["processing_time_ms"] = (time.time() - start_time) * 1000
+
+        logger.info(
+            f"Hierarchical batch ingestion completed for tenant {tenant_id}: "
+            f"{stats['successful_chunks']}/{stats['total_chunks']} chunks successful"
+        )
+
+        return stats
+
+    async def ingest_hierarchical_document_for_tenant(
+        self, tenant_id: str, document: HierarchicalDocumentInput
+    ) -> TenantIngestionResult:
+        """
+        Ingest a hierarchically processed document for a specific tenant.
+
+        Args:
+            tenant_id: The tenant identifier
+            document: HierarchicalDocumentInput containing hierarchical chunks
+
+        Returns:
+            TenantIngestionResult with ingestion details"""
+
+        start_time = time.time()
+        document_id = str(uuid.uuid4())
+        chunks_created = 0
+        errors = []
+
+        try:
+            logger.info(
+                f"Starting hierarchical ingestion for tenant {tenant_id}: {document.title}"
+            )
+
+            # Get tenant dependencies
+            deps = await TenantAgentDependencies.create_for_tenant(
+                tenant_id, self.tenant_manager, self.tenant_manager.graphiti_client
+            )
+
+            if not deps:
+                logger.error(f"Failed to create tenant dependencies for {tenant_id}")
+                raise Exception(f"Failed to create tenant dependencies for {tenant_id}")
+
+            logger.info(f"Created tenant dependencies for {tenant_id}")
+
+            # Process hierarchical chunks
+            hierarchical_chunks_data = []
+            for i, chunk_data in enumerate(document.hierarchical_chunks):
+                chunk_content = chunk_data.get("content", "")
+                chunk_metadata = chunk_data.get("metadata", {})
+
+                # Add standard metadata
+                chunk_metadata.update(
+                    {
+                        "document_id": document_id,
+                        "document_name": document.title,
+                        "chunk_index": i,
+                        "ingestion_type": "hierarchical",
+                        "tenant_id": tenant_id,
+                    }
+                )
+
+                hierarchical_chunks_data.append(
+                    {"content": chunk_content, "metadata": chunk_metadata}
+                )
+
+            # Store document metadata in tenant database FIRST (before chunks)
+            conn = await asyncpg.connect(deps.tenant_database_url)
+            try:
+                await conn.execute(
+                    """
+                    INSERT INTO documents (id, title, source, content, metadata, created_at)
+                    VALUES ($1, $2, $3, $4, $5, NOW())
+                    """,
+                    document_id,
+                    document.title,
+                    document.source,
+                    f"Hierarchical document with {len(document.hierarchical_chunks)} sections",
+                    json.dumps(
+                        {
+                            **document.metadata,
+                            "manifest": document.manifest,
+                            "processing_metadata": document.metadata.get(
+                                "processing_metadata", {}
+                            ),
+                            "total_sections": len(document.hierarchical_chunks),
+                            "ingestion_type": "hierarchical",
+                        }
+                    ),
+                )
+            finally:
+                await conn.close()
+
+            # Use batch ingestion for performance
+            logger.info(
+                f"Calling batch ingestion with {len(hierarchical_chunks_data)} chunks"
+            )
+            batch_result = await self.ingest_hierarchical_document_batch(
+                tenant_id, hierarchical_chunks_data
+            )
+            logger.info(f"Batch ingestion result: {batch_result}")
+
+            chunks_created = batch_result.get("successful_chunks", 0)
+
+            processing_time = (time.time() - start_time) * 1000
+
+            logger.info(
+                f"Hierarchical ingestion completed for tenant {tenant_id}: "
+                f"{chunks_created} chunks created in {processing_time:.1f}ms"
+            )
+
+            return TenantIngestionResult(
+                document_id=document_id,
+                title=document.title,
+                chunks_created=chunks_created,
+                processing_time_ms=processing_time,
+                vector_stored=chunks_created > 0,
+                graph_stored=False,  # Hierarchical is vector-only for now
+                graph_episode_created=False,
+                graph_episode_id=None,
+                errors=errors,
+            )
+
+        except Exception as e:
+            processing_time = (time.time() - start_time) * 1000
+            error_msg = (
+                f"Hierarchical ingestion failed for tenant {tenant_id}: {str(e)}"
+            )
+            logger.error(error_msg)
+            errors.append(error_msg)
+
+            return TenantIngestionResult(
+                document_id=document_id,
+                title=document.title,
+                chunks_created=chunks_created,
+                processing_time_ms=processing_time,
+                vector_stored=False,
+                graph_stored=False,
+                graph_episode_created=False,
+                graph_episode_id=None,
+                errors=errors,
+            )
 
     # ...existing methods...

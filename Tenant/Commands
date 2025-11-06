@@ -1,3 +1,14 @@
-cd /Users/rahul/Desktop/Graphiti/agentic-rag-knowledge-graph && source .venv/bin/activate && python -m ingestion.ingest --clear-only
-cd /Users/rahul/Desktop/Graphiti/agentic-rag-knowledge-graph/Tenant && python3 tenant_reconciliation_complete.py --mode=reconcile
-cd /Users/rahul/Desktop/Graphiti/agentic-rag-knowledge-graph && python Tenant/complete_end_to_end_workflow.py 
+# SAFE RECONCILIATION COMMANDS (RECOMMENDED)
+# Step 1: Analyze drift issues first (READ-ONLY)
+cd /Users/rahul/Desktop/Hybrid RAG/Tenant && python3 tenant_reconciliation_complete.py --mode=analysis
+
+# Step 2: Preview what will be fixed (NO CHANGES)
+cd /Users/rahul/Desktop/Hybrid RAG/Tenant && python3 tenant_reconciliation_complete.py --mode=dry-run
+
+# Step 3: Apply catalog fixes (SAFE - only affects catalog database)
+cd /Users/rahul/Desktop/Hybrid RAG/Tenant && python3 tenant_reconciliation_complete.py --mode=reconcile
+
+# DESTRUCTIVE COMMANDS (USE WITH CAUTION)
+# Only run these if you want to CLEAR ALL KNOWLEDGE GRAPH DATA
+# cd /Users/rahul/Desktop/Graphiti/agentic-rag-knowledge-graph && source .venv/bin/activate && python -m ingestion.ingest --clear-only
+# cd /Users/rahul/Desktop/Hybrid RAG && python Tenant/complete_end_to_end_workflow.py 

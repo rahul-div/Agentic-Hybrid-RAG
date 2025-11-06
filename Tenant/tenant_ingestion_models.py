@@ -129,3 +129,19 @@ class BatchIngestionError(Exception):
         super().__init__(message)
         self.successful_ids = successful_ids or []
         self.failed_documents = failed_documents or []
+
+
+class HierarchicalDocumentInput(BaseModel):
+    """Input model for hierarchical document ingestion."""
+
+    title: str = Field(..., description="Document title")
+    hierarchical_chunks: list[Dict[str, Any]] = Field(
+        ..., description="List of hierarchical chunks with metadata"
+    )
+    manifest: Dict[str, Any] = Field(
+        default_factory=dict, description="Document manifest from preprocessing"
+    )
+    source: str = Field(default="hierarchical", description="Document source")
+    metadata: Dict[str, Any] = Field(
+        default_factory=dict, description="Additional document metadata"
+    )

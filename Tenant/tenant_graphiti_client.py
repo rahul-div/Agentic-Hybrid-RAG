@@ -366,19 +366,45 @@ class TenantGraphitiClient:
         This normalizes our internal episode format into exactly what Graphiti expects
         for add_episode_bulk operations.
 
+        CRITICAL: RawEpisode only accepts primitive fields defined in its schema.
+        Any complex metadata must be embedded in content or source_description.
+
         Args:
             episode: Internal GraphEpisode object
 
         Returns:
-            RawEpisode: Graphiti-compatible episode object
+            RawEpisode: Graphiti-compatible episode object with no complex metadata
         """
+        # Sanitize content to prevent JSON parsing errors
+        max_len = (
+            getattr(self.ingestion_manager, "max_content_length", 1500)
+            if hasattr(self, "ingestion_manager")
+            else 1500
+        )
+        clean_content = sanitize_chunk_for_kg(episode.content, max_len)
+
+        # Sanitize episode name to prevent issues
+        clean_name = (
+            sanitize_chunk_for_kg(episode.name, 100)
+            if episode.name
+            else "Document Content"
+        )
+
+        # Embed important metadata in source_description rather than as properties
+        source_desc = (
+            episode.source_description
+            or f"Ingested content for tenant {episode.tenant_id}"
+        )
+        if episode.metadata and episode.metadata.get("document_name"):
+            source_desc = f"{episode.metadata.get('document_name')} - {source_desc}"
+
         return RawEpisode(
-            name=episode.name,
-            content=episode.content,
+            name=clean_name,  # Use sanitized name
+            content=clean_content,
             source=EpisodeType.text if hasattr(EpisodeType, "text") else "text",
-            source_description=episode.source_description
-            or f"Ingested content for tenant {episode.tenant_id}",
+            source_description=source_desc[:200],  # Limit description length
             reference_time=episode.reference_time or datetime.now(timezone.utc),
+            # Note: NO metadata field - this causes Neo4j property type errors
             # Note: group_id is passed to add_episode_bulk(), not to RawEpisode
         )
 
@@ -672,10 +698,22 @@ class TenantGraphitiClient:
                 )
 
             except Exception as e:
-                # Mark this batch as failed
+                # Mark this batch as failed and classify error types
                 batch_fail_count = len(batch_slice)
                 results["failed"] += batch_fail_count
-                error_msg = f"Bulk ingestion failed for micro-batch {batch_num}/{total_batches}: {e}"
+
+                error_str = str(e)
+                error_type = "unknown"
+
+                # Classify error types for better debugging
+                if "Neo.ClientError.Statement.TypeError" in error_str:
+                    error_type = "neo4j_property_type"
+                elif "Failed to parse structured response" in error_str:
+                    error_type = "json_parsing"
+                elif "Property values can only be of primitive types" in error_str:
+                    error_type = "complex_metadata"
+
+                error_msg = f"Bulk ingestion failed for micro-batch {batch_num}/{total_batches} [{error_type}]: {e}"
                 results["errors"].append(error_msg)
 
                 logger.error(f"❌ {error_msg} (tenant {tenant_id})")
