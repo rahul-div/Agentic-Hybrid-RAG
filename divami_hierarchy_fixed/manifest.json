@@ -1,0 +1,138 @@
+{
+  "document_root": "divami_hierarchy_fixed",
+  "sections": [
+    {
+      "number": "1",
+      "title": "Divami BOLD",
+      "level": 1,
+      "rel_dir": "1 Divami-BOLD",
+      "index_md": "1 Divami-BOLD/index.md"
+    },
+    {
+      "number": "2",
+      "title": "Introduction",
+      "level": 1,
+      "rel_dir": "2 Introduction",
+      "index_md": "2 Introduction/index.md"
+    },
+    {
+      "number": "3",
+      "title": "Divami Bold Process",
+      "level": 1,
+      "rel_dir": "3 Divami-Bold-Process",
+      "index_md": "3 Divami-Bold-Process/index.md"
+    },
+    {
+      "number": "4",
+      "title": "Here are the further detailed down and defined steps",
+      "level": 1,
+      "rel_dir": "4 Here-are-the-further-detailed-down-and-defined-steps",
+      "index_md": "4 Here-are-the-further-detailed-down-and-defined-steps/index.md"
+    },
+    {
+      "number": "5",
+      "title": "H O M E",
+      "level": 1,
+      "rel_dir": "5 H-O-M-E",
+      "index_md": "5 H-O-M-E/index.md"
+    },
+    {
+      "number": "6",
+      "title": "UNDERSTAND WHAT?",
+      "level": 1,
+      "rel_dir": "6 UNDERSTAND-WHAT",
+      "index_md": "6 UNDERSTAND-WHAT/index.md"
+    },
+    {
+      "number": "7",
+      "title": "UNDERSTAND WHY?",
+      "level": 1,
+      "rel_dir": "7 UNDERSTAND-WHY",
+      "index_md": "7 UNDERSTAND-WHY/index.md"
+    },
+    {
+      "number": "8",
+      "title": "UNDERSTAND HOW?",
+      "level": 1,
+      "rel_dir": "8 UNDERSTAND-HOW",
+      "index_md": "8 UNDERSTAND-HOW/index.md"
+    },
+    {
+      "number": "9",
+      "title": "WHAT? : FOUNDATIONAL ANALYSIS",
+      "level": 1,
+      "rel_dir": "9 WHAT-FOUNDATIONAL-ANALYSIS",
+      "index_md": "9 WHAT-FOUNDATIONAL-ANALYSIS/index.md"
+    },
+    {
+      "number": "10",
+      "title": "WHAT? : GOLDEN SET",
+      "level": 1,
+      "rel_dir": "10 WHAT-GOLDEN-SET",
+      "index_md": "10 WHAT-GOLDEN-SET/index.md"
+    },
+    {
+      "number": "11",
+      "title": "Explore More Frameworks Here \u2192",
+      "level": 1,
+      "rel_dir": "11 Explore-More-Frameworks-Here",
+      "index_md": "11 Explore-More-Frameworks-Here/index.md"
+    },
+    {
+      "number": "12",
+      "title": "WHAT? : GOAL POST WHEEL",
+      "level": 1,
+      "rel_dir": "12 WHAT-GOAL-POST-WHEEL",
+      "index_md": "12 WHAT-GOAL-POST-WHEEL/index.md"
+    },
+    {
+      "number": "13",
+      "title": "WHY? : GOALS &amp; DESIGN ANCHORS",
+      "level": 1,
+      "rel_dir": "13 WHY-GOALS-amp-DESIGN-ANCHORS",
+      "index_md": "13 WHY-GOALS-amp-DESIGN-ANCHORS/index.md"
+    },
+    {
+      "number": "14",
+      "title": "enhances user experience, and drives measurable outcomes.",
+      "level": 1,
+      "rel_dir": "14 enhances-user-experience-and-drives-measurable-outcomes",
+      "index_md": "14 enhances-user-experience-and-drives-measurable-outcomes/index.md"
+    },
+    {
+      "number": "15",
+      "title": "WHY? : STRATEGY DOCUMENT (High Level Product Spec)",
+      "level": 1,
+      "rel_dir": "15 WHY-STRATEGY-DOCUMENT-High-Level-Product-Spec",
+      "index_md": "15 WHY-STRATEGY-DOCUMENT-High-Level-Product-Spec/index.md"
+    },
+    {
+      "number": "16",
+      "title": "HOW? : PRODUCT SPECIFICATION",
+      "level": 1,
+      "rel_dir": "16 HOW-PRODUCT-SPECIFICATION",
+      "index_md": "16 HOW-PRODUCT-SPECIFICATION/index.md"
+    },
+    {
+      "number": "17",
+      "title": "Key Components of a Product Spec Document:",
+      "level": 1,
+      "rel_dir": "17 Key-Components-of-a-Product-Spec-Document",
+      "index_md": "17 Key-Components-of-a-Product-Spec-Document/index.md"
+    },
+    {
+      "number": "18",
+      "title": "HOW? : FINAL STORY TELLING DOCUMENT",
+      "level": 1,
+      "rel_dir": "18 HOW-FINAL-STORY-TELLING-DOCUMENT",
+      "index_md": "18 HOW-FINAL-STORY-TELLING-DOCUMENT/index.md"
+    },
+    {
+      "number": "19",
+      "title": "AI Projects Step by Step",
+      "level": 1,
+      "rel_dir": "19 AI-Projects-Step-by-Step",
+      "index_md": "19 AI-Projects-Step-by-Step/index.md"
+    }
+  ]
+}

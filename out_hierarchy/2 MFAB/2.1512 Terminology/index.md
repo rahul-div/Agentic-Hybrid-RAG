@@ -1,0 +1,15 @@
+## 2.1512 Terminology
+
+To use the Build Transportation Loads process to prioritize recommended shipments and build vehicle loads, you must understand the following terms:
+
+- l Must Go recommended shipments: Recommended shipments that are absolutely needed to build vehicle loads are called Must Go shipments. A Must Go recommended shipment has a RecShip:OrderPlaceDate that is less than the Build Transportation Loads option Dispatch Date + Network:MustGoDays. All shipments whose Order Place Date falls within this duration are considered to be Must Go shipments. For more information, see Must Go recommended shipment.
+- l Look-ahead recommended shipments: Look-ahead shipments are those recommended shipments that are loaded to maximize vehicle load capacity utilization. A look-ahead recommended shipment has a RecShip:OrderPlaceDate that is less than or equal to the Build Transportation Loads option DispatchDate+Network:MustGoDays + Network:LookAheadDays. Must Go recommended shipments are first loaded on a vehicle load line, and then look-aheads are used to fill the load to the level dictated by the load satisfaction criteria defined by the user for that lane. (A look-ahead recommended shipment will not open a new load; only a Must Go recommended shipment can open a new load.) For more information, see Look-ahead recommended shipments.
+- l User-defined prioritization rules: In addition to the prioritization of recommended shipments enforced by the Build Transportation Loads algorithm, prioritization strategies are predefined by the user based on rules set in the Create Recommended Shipment Prioritization Strategies process. Recommended shipments are loaded in the order of priority.
+- l Lane: A lane is a unique combination of a source, destination, and transportation mode.
+- l Lane group: A lane group is a concept that ties together multiple lanes from different sources to the same destination. Recommended shipments on lanes belonging to the same lane group are processed together for building consolidated loads. Lane groups are used only with the MultiPickup algorithm of the Build Transportation Loads process.
+- l Load satisfaction criteria: The load satisfaction criteria allow you so define the value so that the system can determine whether the load in question is acceptable. Depending on the load building algorithm you can select to run using the Build Transportation Loads process, Point-to-Point or
+
+Multi-Pickup, you define these criteria in the Network or the LaneGroup table, respectively. Load strategies such as using look-ahead recommended shipments or alternate transportation modes are used only if the load does not meet the specified load satisfaction criteria.
+
+- l Alternate transportation mode: Alternate transportation modes are used as a load satisfaction strategy during the load building process. You can use an alternate transportation mode, to determine if the loads can be built efficiently even on a lower priority transportation mode for that recommended shipment.
+

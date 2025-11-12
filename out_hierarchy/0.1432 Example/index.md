@@ -1,0 +1,16 @@
+## 0.1432 Example:
+
+A production method has a minimum quantity (production minimum) of 100 units, incremental quantity of 100 units, and maximum quantity as 0. All the plan orders generated 100 units. The resource capacity is 80 units per day. The ProductionFamily:MinProdDur is 2 days, ProductionFamily:IncProdDur is 1 day, and ProductionFamily:MaxProdDur is 5 days. When this production family is loaded, it loads 160 units, ResLoadDetail of 100 units of the first plan order and 60 of the next plan order. Accordingly, 160 units of the capacity are published for the production family. However, following the Enterprise Supply Planning run, it is quite possible that the remaining 60 units may never be utilized as ProductionMethod:MinQty is 100.
+
+If OPC loads the remaining ResLoadDetail, that is, 40 of the same plan order and completes the plan order, it crosses ProductionFamily:MaxProdDur and steps into ProductionFamily:IncProdDur. But the remaining capacity in the bucket is wasted (40 units, 50% of the bucket capacity). If it tries to fill the remaining capacity, the entire plan order may not be completed in the same bucket and it may have to step to the next ProductionFamily:IncProdDur. It is difficult to load the entire quantity of the plan order and fill the bucket capacity entirely. This happens due to the bucketed resource logic (one production family in a bucket).
+
+Therefore, in order to load the entire plan order consequently avoiding capacity wastages, continuous resource logic must be applied.
+
+You can enable this option by setting Res:ProductionFamilyChangeOverOpt to 3.
+
+There is a difference between option 2 and option 3. When you select option 2, continuous resource logic is enabled but the entire plan order may not be loaded. When you select option 3, continuous resource logic is enabled and loads the entire plan even order though ProductionFamily:MinProdLoad is exceeded.
+
+The CalculateM aster Plan process can generate pre-build plan orders when the capacity is available earlier than needed to meet demand. For example, a plan order created for SKU X (belonging to production family A) is 400 units and loaded on 4 days as the resource capacity is 100 units for each day. They are loaded on D1, D2, D15, and D16 due to the constraints. Production family A is loaded on D1. D15 and D16 are outside the look ahead duration and try to load the entire plan order. The D1 and D2 loads are within the look ahead duration, but the D15 and D16 loads are outside the look ahead. Still, the algorithm pulls ahead D15 and D16 loads to complete the plan order by violating the look ahead if required. The assumption is that option 3, continuous order based family change over logic (loading the entire plan order), is a hard constraint against look ahead.
+
+Note : There may be a situation where the entire plan order may not be loaded with option 3 in the previous bucket of the scheduled receipt or firm plan order. Load all firm loads first and then the plan order load. Therefore, if the plan order is not loaded entirely in the current bucket and the next bucket is a scheduled receipt or firm plan order (firm) bucket, the algorithm cancels the loading of the current family and its plan order.
+

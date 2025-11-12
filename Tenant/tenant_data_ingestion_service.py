@@ -1328,6 +1328,23 @@ class TenantDataIngestionService:
                         metadata = chunk_data["metadata"]
                         metadata_json = json.dumps(metadata)
 
+                        document_id = metadata.get("document_id", "hierarchical_doc")
+                        chunk_index = metadata.get("chunk_index", 0)
+
+                        # Check if chunk with same document_id and chunk_index already exists
+                        existing_chunk = await conn.fetchrow(
+                            "SELECT id FROM chunks WHERE document_id = $1 AND chunk_index = $2",
+                            document_id,
+                            chunk_index,
+                        )
+
+                        if existing_chunk:
+                            logger.warning(
+                                f"Skipping duplicate chunk: document_id={document_id}, chunk_index={chunk_index}"
+                            )
+                            stats["failed_chunks"] += 1
+                            continue
+
                         # Convert embedding list to PostgreSQL vector format
                         if isinstance(embedding, list):
                             embedding_str = "[" + ",".join(map(str, embedding)) + "]"
@@ -1343,10 +1360,10 @@ class TenantDataIngestionService:
                             VALUES ($1, $2, $3, $4::vector, $5, $6, NOW())
                             """,
                             chunk_id,
-                            metadata.get("document_id", "hierarchical_doc"),
+                            document_id,
                             content,
                             embedding_str,
-                            metadata.get("chunk_index", 0),
+                            chunk_index,
                             metadata_json,
                         )
 
@@ -1374,7 +1391,7 @@ class TenantDataIngestionService:
         self, tenant_id: str, document: HierarchicalDocumentInput
     ) -> TenantIngestionResult:
         """
-        Ingest a hierarchically processed document for a specific tenant.
+        Ingest a hierarchically processed document for a specific tenant using sophisticated chunking.
 
         Args:
             tenant_id: The tenant identifier
@@ -1390,7 +1407,7 @@ class TenantDataIngestionService:
 
         try:
             logger.info(
-                f"Starting hierarchical ingestion for tenant {tenant_id}: {document.title}"
+                f"Starting sophisticated hierarchical ingestion for tenant {tenant_id}: {document.title}"
             )
 
             # Get tenant dependencies
@@ -1404,27 +1421,6 @@ class TenantDataIngestionService:
 
             logger.info(f"Created tenant dependencies for {tenant_id}")
 
-            # Process hierarchical chunks
-            hierarchical_chunks_data = []
-            for i, chunk_data in enumerate(document.hierarchical_chunks):
-                chunk_content = chunk_data.get("content", "")
-                chunk_metadata = chunk_data.get("metadata", {})
-
-                # Add standard metadata
-                chunk_metadata.update(
-                    {
-                        "document_id": document_id,
-                        "document_name": document.title,
-                        "chunk_index": i,
-                        "ingestion_type": "hierarchical",
-                        "tenant_id": tenant_id,
-                    }
-                )
-
-                hierarchical_chunks_data.append(
-                    {"content": chunk_content, "metadata": chunk_metadata}
-                )
-
             # Store document metadata in tenant database FIRST (before chunks)
             conn = await asyncpg.connect(deps.tenant_database_url)
             try:
@@ -1432,6 +1428,12 @@ class TenantDataIngestionService:
                     """
                     INSERT INTO documents (id, title, source, content, metadata, created_at)
                     VALUES ($1, $2, $3, $4, $5, NOW())
+                    ON CONFLICT (id) DO UPDATE SET
+                        title = EXCLUDED.title,
+                        source = EXCLUDED.source,
+                        content = EXCLUDED.content,
+                        metadata = EXCLUDED.metadata,
+                        created_at = NOW()
                     """,
                     document_id,
                     document.title,
@@ -1445,19 +1447,81 @@ class TenantDataIngestionService:
                                 "processing_metadata", {}
                             ),
                             "total_sections": len(document.hierarchical_chunks),
-                            "ingestion_type": "hierarchical",
+                            "ingestion_type": "hierarchical_sophisticated",
                         }
                     ),
                 )
             finally:
                 await conn.close()
 
-            # Use batch ingestion for performance
-            logger.info(
-                f"Calling batch ingestion with {len(hierarchical_chunks_data)} chunks"
+            # Clean existing chunks for this document to prevent duplicate key constraints
+            await self._clean_existing_chunks_for_document(
+                tenant_id, document_id, document.title
             )
+
+            # Process hierarchical chunks with sophisticated chunking
+            logger.info(
+                f"Processing {len(document.hierarchical_chunks)} sections with adaptive chunking"
+            )
+            all_sophisticated_chunks = []
+            global_chunk_index = 0  # Track global chunk index across all sections
+
+            for section_idx, section_data in enumerate(document.hierarchical_chunks):
+                section_content = section_data.get("content", "")
+                section_metadata = section_data.get("metadata", {})
+
+                # Extract hierarchy information
+                section_level = section_metadata.get("level", 1)
+                section_id = section_metadata.get(
+                    "section_id", f"section_{section_idx}"
+                )
+                section_title = section_metadata.get("title", f"Section {section_idx}")
+                hierarchy_path = section_metadata.get(
+                    "hierarchy_path", f"Section {section_id}"
+                )
+
+                logger.info(
+                    f"Processing section {section_id}: {section_title} (level {section_level})"
+                )
+
+                # Build parent sections list from hierarchy path
+                parent_sections = self._extract_parent_sections_from_path(
+                    hierarchy_path, section_id
+                )
+
+                # Apply sophisticated chunking based on section level
+                section_chunks = await self._create_sophisticated_hierarchical_chunks(
+                    content=section_content,
+                    section_level=section_level,
+                    section_id=section_id,
+                    section_title=section_title,
+                    parent_sections=parent_sections,
+                    hierarchy_path=hierarchy_path,
+                    document_id=document_id,
+                    document_name=document.title,
+                    original_metadata=section_metadata,
+                )
+
+                # Update global chunk indices to ensure uniqueness across document
+                for chunk in section_chunks:
+                    chunk["metadata"]["global_chunk_index"] = global_chunk_index
+                    chunk["metadata"]["chunk_index"] = (
+                        global_chunk_index  # Override section-local index
+                    )
+                    global_chunk_index += 1
+
+                all_sophisticated_chunks.extend(section_chunks)
+                logger.info(
+                    f"Created {len(section_chunks)} chunks for section {section_id}"
+                )
+
+            logger.info(
+                f"Total sophisticated chunks created: {len(all_sophisticated_chunks)}"
+            )
+
+            # Use batch ingestion for performance
             batch_result = await self.ingest_hierarchical_document_batch(
-                tenant_id, hierarchical_chunks_data
+                tenant_id, all_sophisticated_chunks
             )
             logger.info(f"Batch ingestion result: {batch_result}")
 
@@ -1466,7 +1530,7 @@ class TenantDataIngestionService:
             processing_time = (time.time() - start_time) * 1000
 
             logger.info(
-                f"Hierarchical ingestion completed for tenant {tenant_id}: "
+                f"Sophisticated hierarchical ingestion completed for tenant {tenant_id}: "
                 f"{chunks_created} chunks created in {processing_time:.1f}ms"
             )
 
@@ -1502,4 +1566,325 @@ class TenantDataIngestionService:
                 errors=errors,
             )
 
-    # ...existing methods...
+    def _extract_parent_sections_from_path(
+        self, hierarchy_path: str, section_id: str
+    ) -> List[str]:
+        """Extract parent section numbers from hierarchical path."""
+        # Example: "Section 1 > Section 1.2 > Section 1.2.1: Title" -> ["1", "1.2"]
+        parent_sections = []
+
+        if ">" in hierarchy_path:
+            parts = hierarchy_path.split(" > ")
+            for part in parts[:-1]:  # Exclude the current section (last part)
+                if "Section " in part:
+                    section_num = part.replace("Section ", "").split(":")[0].strip()
+                    if section_num and section_num != section_id:
+                        parent_sections.append(section_num)
+
+        return parent_sections
+
+    async def _create_sophisticated_hierarchical_chunks(
+        self,
+        content: str,
+        section_level: int,
+        section_id: str,
+        section_title: str,
+        parent_sections: List[str],
+        hierarchy_path: str,
+        document_id: str,
+        document_name: str,
+        original_metadata: Dict[str, Any],
+    ) -> List[Dict[str, Any]]:
+        """
+        Create sophisticated hierarchical chunks with adaptive sizing and contextual prefixing.
+
+        Args:
+            content: The section content
+            section_level: Hierarchical level (1, 2, 3, etc.)
+            section_id: Section identifier (e.g., "1.2.1")
+            section_title: Section title
+            parent_sections: List of parent section IDs
+            hierarchy_path: Full hierarchy path for context
+            document_id: Document identifier
+            document_name: Document name
+            original_metadata: Original section metadata
+
+        Returns:
+            List of enhanced chunks with hierarchical context
+        """
+        # Determine optimal chunk size based on hierarchical level
+        chunk_size = self._get_optimal_chunk_size_by_level(section_level)
+        overlap = max(50, chunk_size // 8)  # 12.5% overlap, minimum 50 chars
+
+        logger.info(
+            f"Chunking section {section_id} (level {section_level}) with size {chunk_size}, overlap {overlap}"
+        )
+
+        # Build hierarchical context prefix
+        context_prefix = self._build_hierarchical_context_prefix(
+            section_id, section_title, parent_sections, hierarchy_path
+        )
+
+        # Create base chunks from content
+        base_chunks = await self._chunk_content_smartly(content, chunk_size, overlap)
+
+        logger.info(f"Created {len(base_chunks)} base chunks for section {section_id}")
+
+        # Enhance chunks with hierarchical metadata and context
+        enhanced_chunks = []
+        for chunk_idx, chunk_text in enumerate(base_chunks):
+            # Add hierarchical context to chunk content
+            contextual_content = f"{context_prefix}\n\n{chunk_text}"
+
+            # Create enhanced metadata
+            chunk_metadata = {
+                "document_id": document_id,
+                "document_name": document_name,
+                "section_id": section_id,
+                "section_title": section_title,
+                "hierarchy_level": section_level,
+                "chunk_index": chunk_idx,
+                "total_chunks_in_section": len(base_chunks),
+                "parent_sections": parent_sections,
+                "hierarchy_path": hierarchy_path,
+                "hierarchical_context": context_prefix,
+                "content_type": "hierarchical_section_sophisticated",
+                "chunk_size": len(contextual_content),
+                "original_chunk_size": len(chunk_text),
+                "optimal_chunk_size": chunk_size,
+                "overlap_size": overlap,
+                "ingestion_type": "hierarchical_sophisticated",
+                "tenant_id": original_metadata.get("tenant_id", ""),
+                # Preserve original metadata
+                **{
+                    k: v
+                    for k, v in original_metadata.items()
+                    if k not in ["content", "chunk_index", "total_chunks"]
+                },
+            }
+
+            enhanced_chunks.append(
+                {"content": contextual_content, "metadata": chunk_metadata}
+            )
+
+        return enhanced_chunks
+
+    def _get_optimal_chunk_size_by_level(self, level: int) -> int:
+        """Determine optimal chunk size based on hierarchical level."""
+        if level == 1:
+            return 1200  # Larger chunks for top-level sections (broader context)
+        elif level == 2:
+            return 900  # Medium-large chunks for major subsections
+        elif level == 3:
+            return 700  # Medium chunks for subsections
+        elif level == 4:
+            return 500  # Smaller chunks for detailed subsections
+        else:
+            return 400  # Smallest chunks for deep nested sections
+
+    def _build_hierarchical_context_prefix(
+        self,
+        section_id: str,
+        section_title: str,
+        parent_sections: List[str],
+        hierarchy_path: str,
+    ) -> str:
+        """Build hierarchical context string for chunk prefixing."""
+        # Use the provided hierarchy_path as the primary context
+        if hierarchy_path:
+            return hierarchy_path
+
+        # Fallback: build context from parent sections
+        context_parts = []
+
+        # Add parent context
+        for parent_id in parent_sections:
+            context_parts.append(f"Section {parent_id}")
+
+        # Add current section context
+        current_context = f"Section {section_id}: {section_title}"
+        context_parts.append(current_context)
+
+        return " > ".join(context_parts)
+
+    async def _chunk_content_smartly(
+        self, content: str, chunk_size: int, overlap: int
+    ) -> List[str]:
+        """
+        Create smart text chunks that respect sentence and paragraph boundaries.
+
+        Args:
+            content: Text content to chunk
+            chunk_size: Target chunk size in characters
+            overlap: Overlap size in characters
+
+        Returns:
+            List of text chunks
+        """
+        try:
+            # Try using the existing chunking service
+            if hasattr(self, "chunker") and self.chunker:
+                # Use the semantic chunker's chunk_document method
+                chunks = await self.chunker.chunk_document(
+                    content=content,
+                    title="hierarchical_section",
+                    source="hierarchical_ingestion",
+                    metadata={"chunk_size": chunk_size, "overlap": overlap},
+                )
+                return [chunk.content for chunk in chunks]
+            else:
+                # Use fallback smart chunking
+                return self._smart_text_split(content, chunk_size, overlap)
+
+        except Exception as e:
+            logger.warning(f"Smart chunking failed, using fallback: {str(e)}")
+            return self._smart_text_split(content, chunk_size, overlap)
+
+    def _smart_text_split(self, text: str, chunk_size: int, overlap: int) -> List[str]:
+        """
+        Smart text splitting that respects sentence and paragraph boundaries.
+
+        Args:
+            text: Text to split
+            chunk_size: Target chunk size in characters
+            overlap: Overlap size in characters
+
+        Returns:
+            List of text chunks
+        """
+        if not text.strip():
+            return []
+
+        chunks = []
+        start = 0
+        text_len = len(text)
+
+        while start < text_len:
+            end = start + chunk_size
+
+            if end >= text_len:
+                # Last chunk
+                chunk = text[start:].strip()
+                if chunk:
+                    chunks.append(chunk)
+                break
+
+            # Find the best break point
+            chunk_text = text[start:end]
+            break_point = self._find_best_break_point(chunk_text, start)
+
+            if break_point > start + chunk_size // 2:  # If we found a good break point
+                actual_end = break_point
+            else:
+                actual_end = end
+
+            chunk = text[start:actual_end].strip()
+            if chunk:
+                chunks.append(chunk)
+
+            # Calculate next start position with overlap
+            start = max(actual_end - overlap, start + 1)
+
+        return [chunk for chunk in chunks if chunk.strip()]
+
+    def _find_best_break_point(self, chunk_text: str, absolute_start: int) -> int:
+        """
+        Find the best break point in a chunk, preferring sentence or paragraph boundaries.
+
+        Args:
+            chunk_text: The chunk text to analyze
+            absolute_start: Absolute position in the full text
+
+        Returns:
+            Best break point position (absolute)
+        """
+        chunk_len = len(chunk_text)
+
+        # Look for paragraph breaks first (double newlines)
+        for i in range(chunk_len - 1, chunk_len // 2, -1):
+            if i > 0 and chunk_text[i - 1 : i + 1] == "\n\n":
+                return absolute_start + i
+
+        # Look for sentence endings
+        sentence_endings = [". ", ".\n", "! ", "!\n", "? ", "?\n"]
+        for i in range(chunk_len - 1, chunk_len // 2, -1):
+            for ending in sentence_endings:
+                if chunk_text[i : i + len(ending)] == ending:
+                    return absolute_start + i + 1
+
+        # Look for single newlines
+        for i in range(chunk_len - 1, chunk_len // 2, -1):
+            if chunk_text[i] == "\n":
+                return absolute_start + i + 1
+
+        # Look for word boundaries
+        for i in range(chunk_len - 1, chunk_len // 2, -1):
+            if chunk_text[i] == " ":
+                return absolute_start + i + 1
+
+        # If no good break point found, return the original end
+        return absolute_start + chunk_len
+
+    async def _clean_existing_chunks_for_document(
+        self, tenant_id: str, document_id: str, document_title: str
+    ) -> int:
+        """
+        Clean existing chunks for a document to prevent duplicate key constraints.
+
+        Args:
+            tenant_id: The tenant identifier
+            document_id: The document identifier
+            document_title: The document title (for logging)
+
+        Returns:
+            Number of chunks deleted
+        """
+        try:
+            deps = await self.tenant_manager.get_tenant_dependencies(tenant_id)
+            conn = await asyncpg.connect(deps.tenant_database_url)
+
+            try:
+                # Check if chunks exist for this document
+                existing_count = await conn.fetchval(
+                    "SELECT COUNT(*) FROM chunks WHERE document_id = $1", document_id
+                )
+
+                if existing_count > 0:
+                    logger.info(
+                        f"Found {existing_count} existing chunks for document {document_title} "
+                        f"(document_id: {document_id}). Cleaning before re-ingestion..."
+                    )
+
+                    # Delete existing chunks
+                    result = await conn.execute(
+                        "DELETE FROM chunks WHERE document_id = $1", document_id
+                    )
+
+                    # Extract count from result string (e.g., "DELETE 5" -> 5)
+                    deleted_count = (
+                        int(result.split()[-1])
+                        if result and result.split()[-1].isdigit()
+                        else 0
+                    )
+
+                    logger.info(
+                        f"Cleaned {deleted_count} existing chunks for document {document_title}"
+                    )
+                    return deleted_count
+                else:
+                    logger.info(
+                        f"No existing chunks found for document {document_title} "
+                        f"(document_id: {document_id})"
+                    )
+                    return 0
+
+            finally:
+                await conn.close()
+
+        except Exception as e:
+            logger.error(
+                f"Error cleaning existing chunks for document {document_title}: {str(e)}"
+            )
+            return 0
+
+    # ...existing code...

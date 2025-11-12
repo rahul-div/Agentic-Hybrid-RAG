@@ -49,6 +49,55 @@ class HierarchicalIngestion:
             headers["Authorization"] = f"Bearer {self.jwt_token}"
         return headers
 
+    def _build_hierarchy_path(self, section_id: str, section_title: str) -> str:
+        """
+        Build hierarchy path from section ID and title.
+
+        Args:
+            section_id: Section ID like "1.2.1"
+            section_title: Section title
+
+        Returns:
+            Hierarchy path like "Section 1 > Section 1.2 > Section 1.2.1: Title"
+        """
+        if not section_id:
+            return f"Section: {section_title}"
+
+        parts = section_id.split(".")
+        path_parts = []
+
+        # Build progressive path: 1, 1.2, 1.2.1
+        for i in range(len(parts)):
+            partial_id = ".".join(parts[: i + 1])
+            if i == len(parts) - 1:  # Last part includes title
+                path_parts.append(f"Section {partial_id}: {section_title}")
+            else:
+                path_parts.append(f"Section {partial_id}")
+
+        return " > ".join(path_parts)
+
+    def _extract_parent_sections(self, section_id: str) -> List[str]:
+        """
+        Extract parent section IDs from section numbering.
+
+        Args:
+            section_id: Section ID like "1.2.1"
+
+        Returns:
+            List of parent IDs like ["1", "1.2"]
+        """
+        if not section_id or "." not in section_id:
+            return []
+
+        parts = section_id.split(".")
+        parents = []
+
+        for i in range(1, len(parts)):
+            parent_id = ".".join(parts[:i])
+            parents.append(parent_id)
+
+        return parents
+
     async def ingest_hierarchical_document(
         self, processed_dir: str, document_title: str
     ) -> Dict[str, Any]:
@@ -134,27 +183,53 @@ class HierarchicalIngestion:
                 # Update section metadata with actual word count
                 section_info["word_count"] = word_count
 
-                # Create hierarchical chunk
+                # Build proper hierarchy path from section ID
+                section_id = section_info.get("id", "")
+                section_title = section_info.get("title", "")
+                section_level = section_info.get("level", 1)
+
+                # Build hierarchy path: "Section 1 > Section 1.1 > Section 1.1.1: Title"
+                hierarchy_path = self._build_hierarchy_path(section_id, section_title)
+
+                # Extract parent sections from section ID (e.g., "1.2.1" -> ["1", "1.2"])
+                parent_sections = self._extract_parent_sections(section_id)
+
+                # Create enhanced hierarchical chunk with sophisticated metadata
                 chunk = {
                     "content": section_content,
                     "metadata": {
-                        "section_id": section_info.get("id"),
-                        "title": section_info.get("title", ""),
-                        "level": section_info.get("level", 1),
-                        "parent_section": section_info.get("parent"),
+                        "section_id": section_id,
+                        "title": section_title,
+                        "level": section_level,
+                        "parent_sections": parent_sections,  # List of parent section IDs
+                        "parent_section": section_info.get(
+                            "parent"
+                        ),  # Keep for backward compatibility
                         "children_sections": section_info.get("children", []),
-                        "hierarchy_path": section_info.get("hierarchy_path", ""),
+                        "hierarchy_path": hierarchy_path,  # Enhanced hierarchy path
                         "section_type": section_info.get("type", "content"),
-                        "word_count": section_info.get("word_count", 0),
+                        "word_count": word_count,
+                        "character_count": len(section_content),
                         "source_document": document_title,
-                        "ingestion_type": "hierarchical",
+                        "ingestion_type": "hierarchical_sophisticated",
                         "processed_at": datetime.utcnow().isoformat(),
+                        "file_path": section_info.get("file", ""),
+                        "original_metadata": {
+                            "hierarchy_level": section_level,
+                            "section_number": section_id,
+                            "content_length": len(section_content),
+                            "estimated_reading_time": max(
+                                1, word_count // 200
+                            ),  # minutes
+                        },
                     },
                 }
                 hierarchical_chunks.append(chunk)
                 total_sections += 1
 
-            print(f"📊 Created {len(hierarchical_chunks)} hierarchical chunks")
+            print(
+                f"📊 Created {len(hierarchical_chunks)} sophisticated hierarchical chunks"
+            )
 
             if not hierarchical_chunks:
                 return {"success": False, "error": "No hierarchical chunks created"}

@@ -1,0 +1,4 @@
+## 0.692 Safety Stock reduction for RecShip
+
+In Location Supersession functionality, RecShips are not created based on the ProxyPlanArrival when Masterplanning.DeepTree.CreateRecShipForProxyPlanArrival property is True. The RecShips are created based on actual transfers so it is possible that, if PlanShip Demand is met by the ProxyPlanArrival, associated RecShip for that PlanShip will be delayed until actual transfer comes into the place. To minimize or avoid the delay of this RecShip, the Safety Stock supply is released. However, the Safety Stock which is met with Proxy PlanArrival is not released but the Safety Stock which is met with actual transfers or actual supply is released to minimize or delay the RecShip. However, DeepTree does not update the Safety Stock Status after it is released for the RecShip creation.
+

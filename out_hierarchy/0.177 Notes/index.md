@@ -1,0 +1,11 @@
+## 0.177 Notes :
+
+- l When you paste your selection, the column headers also get copied into the excel spreadsheet automatically.
+- l Not all Blue Yonder grids are supported. Most, but not all, thin UI pages are supported.
+
+| To select                   | Do this (key combinations)                                                                                                   | Notes                                                                                                                                                                                                                                             |
+|-----------------------------|------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Row (Single or Multiple)    | Press CTRL+Click on the required rows to select the data and not the headers.                                                | During multiple row selection, when you paste data into excel spreadsheet, the rows are displayed consecutively.                                                                                                                                  |
+| Column (Single or Multiple) | Press CTRL+Click on the required columns headers to select the data.                                                         | During multiple column selection, when you paste data into excel spreadsheet, the columns are displayed consecutively.                                                                                                                            |
+| Range of cells              | Press CTRL+ALT+Click on one cell and then CTRL+ALT+Click on another cell to select the entire range between these two cells. | The selected range gets pasted into the excel spreadsheet. Note : In case if data is not copied or previously selection is copied to the excel spreadsheet, then press CTRL+C two times. This is because pressing ALT may enable File menu in IE. |
+

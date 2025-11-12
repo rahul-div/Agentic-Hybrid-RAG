@@ -1,0 +1,19 @@
+## 0.1407 Costs Reported on Pivot Workbenches and Dashboard
+
+| Pivots                    | Cost               | Dimensionality                         | Formula                                                                                                                                          |
+|---------------------------|--------------------|----------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
+| Demand - Supply Workbench | RealRevenue        | Product + Site + Customer + Time       | Sched Qty x Unit Price for Demand SKU                                                                                                            |
+| Demand - Supply Workbench | Demand Plan Cost   | Product + Site + Customer + Time       | Pegged Resource Cost + Pegged Supply Method Cost. Note: This will be evaluated during planning of the demand and stored against the demand plan. |
+| Material Workbench        | Inventory Cost     | Item + Site + Time                     | EOH on a day x Cost per unit per day                                                                                                             |
+| Material Workbench        | Purchase Cost      | Item + Site + Supply Method + Time     | Purchase Cost per Unit x Procured Qty                                                                                                            |
+| Material Workbench        | Production Cost    | Item + Site + Supply Method + Time     | Production Cost per Unit x Production Qty                                                                                                        |
+| Material Workbench        | InHandling Cost    | Item + Site + Supply Method + Time     | InHandling Cost per Unit x Arrivals at a Site                                                                                                    |
+| Material Workbench        | Transport Cost     | Item + Site + Supply Method + Time     | Transport Cost per Unit x Arrivals at a Site                                                                                                     |
+| Material Workbench        | OutHandling Cost   | Item + Site + Supply Method + Time     | OutHandling Cost per Unit x Dispatches from a Site                                                                                               |
+| Material Workbench        | Sourcing Cost      | Item + Site + Supply Method + Time     | Inhandling + OutHandling + Transport Cost                                                                                                        |
+| Material Workbench        | Supply Method Cost | Item + Site + Supply Method + Time     | Sourcing + Production + Purchase Costs                                                                                                           |
+| Material Workbench        | Total Plan Cost    | Item + Site + Supply Method + Time     | Supply Method Cost + Resource Cost loading the Supply Plan                                                                                       |
+| Resource Workbench        | Resource Cost      | Resource + Site + Supply Method + Time | Resource Cost Per Unit of Usage in the Bucket x Resource Usage                                                                                   |
+| Resource Workbench        | Supply Method Cost | Resource + Site + Supply Method + Time | Supply Method Cost                                                                                                                               |
+| Resource Workbench        | Total Plan Cost    | Resource + Site + Supply Method + Time | Supply Method Cost + Resource Cost loading the Supply Plan                                                                                       |
+

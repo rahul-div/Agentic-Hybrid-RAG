@@ -784,7 +784,7 @@ class HTTPMultiTenantCLI:
             ) as progress:
                 task_description = "Uploading and processing document"
                 if use_hierarchical:
-                    task_description += " (hierarchical processing may take longer)"
+                    task_description += " (sophisticated hierarchical processing with adaptive chunking)"
                 elif ingest_graph and not ingest_vector:
                     task_description += " (graph processing may take longer)"
                 elif ingest_vector and ingest_graph:

@@ -1,0 +1,4 @@
+## 0.504 Chapter 2. Introduction to Enterprise Supply Planning Forecasting, Replenishment, Promising, Quoting
+
+Supply chains are becoming increasingly dynamic and complex as a result of globalization and outsourcing. A company's success is determined by the amount of visibility the company can gain into its supply chain and its ability to understand, sense, and quickly respond to challenges posed by the dynamic environment. Enterprise Supply Planning (ESP) helps your business to build a globally synchronized plan that senses and responds profitably and quickly to supply and demand volatility, resulting in increased customer satisfaction and high profits. With its ability to optimize constraints, margins, and costs across production, distribution, inventory, and procurement, ESP makes a significant impact on your service levels, delivered costs, and asset utilization.
+

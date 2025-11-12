@@ -1,0 +1,4 @@
+## 2.770 Rows per grid
+
+Specify the number of rows that display in the grids for the page.
+

@@ -1,0 +1,9 @@
+## 0.1209 Model excess consumption
+
+- l Model storable and non-storable subordinates : You can enable or disable excess consumption for a SKU by setting SKU:StorableSw to 1 or 0. The excess consumption logic is not applied to the subordinate SKUs whose parameters are not specified in the SKUMatAllocParam table. In such cases, an exception is generated and the SKU is considered as storable.
+- l Set consumption duration for the subordinate SKU : You can set the consumption duration for the subordinate SKUs in SKUMatAllocParam:ExcessConsumDur. The column specifies the duration within which the non-storable subordinate should be completely consumed starting from the non-storable subordinate scheduled date. All the parent production orders ('Normal production orders' as well as 'Excess production orders') will have start date inside the ExcessConsumDur. They may have scheduled date outside ExcessConsumDur.
+- l Set look-ahead duration for the parent SKU : You can set the look-ahead duration for the parent in SKUMatAllocParam: ExcessLookAheadDur. Values in the column will define the duration, from the non-storable subordinate's scheduled date, within which the parent requirements are to be pulled and planned ahead in time.
+- l Set priority for the parent SKU : You can set the priorities for pack out for parent SKUs in SKUMatAllocParam: ParentPriority. Values in the column define the sequence in which the parent SKUs are packed out after the requirements inside the LookAheadDur of each parent is exhausted.
+
+Note : The default value for the consumption duration is 1D, look-ahead duration is 7D, and parent priority is 0. The value defined in the consumption duration is valid only for the SKU that is defined as non-storable (bulk SKUs) and the value defined for the look ahead duration is valid only for the parent SKUs. Priority 0 indicates that this parent is least important and has last priority.
+

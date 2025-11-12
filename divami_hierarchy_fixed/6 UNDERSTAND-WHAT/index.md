@@ -1,0 +1,12 @@
+# 6 UNDERSTAND WHAT?
+
+FOUNDATIONAL ANALYSIS
+
+<!-- image -->
+
+GOLDEN SET
+
+<!-- image -->
+
+GOAL POST WHEEL
+

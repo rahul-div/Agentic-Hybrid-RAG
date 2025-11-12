@@ -1,0 +1,14 @@
+## 0.1322 WIP revision
+
+The scheduled supplies such as scheduled receipts, vehicle load lines, purchase orders, and firm orders such as firm plan orders, firm plan arrivals, and firm plan purchases defined in the application, can create material and capacity infeasibilities if there is insufficient material and capacity available on-time. The infeasibilites can be resolved by the Work in Progress (WIP) revision workflow. To enable the WIP revision workflow, in the Generate Master Plan (MAP) process page, select the Revise Actionable Scheduled &amp; Firm Supply check box. The workflow pushes the production plans associated with the scheduled and firm supplies to a later date when the material and capacity is available to generate a feasible plan for WIPs The production plans are pushed to a later date based on whether the ActionAllowedSw column value on tables defining the scheduled and firm supplies is true or false . If ActionAllowedSw is true , the WIPs are categorized as actionable WIPs, moved to the date when capacity and material is available, and the revised date is accordingly populated. If ActionAllowedSw is false , the WIPs are categorized as non-actionable WIPs.
+
+Note : To classify WIPs as actionable, you can set ActionAllowedSw to true.
+
+For actionable WIPs the production plans are pushed to a revised date (the later date at which material and capacity become feasible). After the WIP revision workflow is run, the revised date is populated in the RevisedDate column of the tables pertaining to the scheduled and firm supplies. If there are constraints and the WIPs cannot be met by a single production plan, multiple production plans are created. In this case, the revised date is stretched to the scheduled date of the last production plan. If the entire WIP quantity cannot be produced, the required quantity is partially met.
+
+In the entire planning horizon, if there is no feasibility to meet the WIP requirements, the production plans are pushed to the end of the plan horizon (plan horizon end time minus one second). In this case, when the master plan is generated, all WIPs in the application are ignored.
+
+If a WIP consumes an alternate component, after the production plans are moved to the revised date, the production plans consume the same alternate component.
+
+For non-actionable WIPs, the production plans that generate the WIP quantities cannot be pushed to a later date. The date when the WIP production is possible is determined. The production plans are generated based on this date. After the production plans are generated, the due date is reset to the scheduled date. In this case, upstream planning is performed based on the date when WIP production is feasible; therefore, Negative On-hand at End (NOHAE) is avoided. The resource capacities are utilized based on the scheduled date of the WIP. This can create OFL and NOH issues.
+

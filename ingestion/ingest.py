@@ -16,7 +16,22 @@ from dotenv import load_dotenv
 from .chunker import ChunkingConfig, create_chunker, DocumentChunk
 from .embedder import create_embedder
 from .graph_builder import create_graph_builder
-from .onyx_ingest import ingest_to_onyx, OnyxIngestionError
+
+# Onyx imports - disabled (not using Onyx)
+try:
+    from .onyx_ingest import ingest_to_onyx, OnyxIngestionError
+
+    ONYX_AVAILABLE = True
+except ImportError:
+    ONYX_AVAILABLE = False
+
+    # Dummy classes for compatibility
+    class OnyxIngestionError(Exception):
+        pass
+
+    def ingest_to_onyx(*args, **kwargs):
+        raise OnyxIngestionError("Onyx ingestion not available")
+
 
 # Import agent utilities
 try:
@@ -256,7 +271,7 @@ class DocumentIngestionPipeline:
             "errors": [],
         }
 
-        if self.config.enable_onyx_ingestion:
+        if self.config.enable_onyx_ingestion and ONYX_AVAILABLE:
             logger.info(f"🔮 Starting Onyx Cloud dual ingestion for: {document_title}")
             try:
                 onyx_ingestion_result = await ingest_to_onyx(
@@ -285,11 +300,14 @@ class DocumentIngestionPipeline:
                 error_msg = f"Onyx ingestion failed: {str(e)}"
                 logger.warning(f"⚠️  {error_msg}")
                 onyx_result["errors"].append(error_msg)
-
             except Exception as e:
                 error_msg = f"Unexpected Onyx ingestion error: {str(e)}"
                 logger.error(f"❌ {error_msg}")
                 onyx_result["errors"].append(error_msg)
+        elif self.config.enable_onyx_ingestion and not ONYX_AVAILABLE:
+            logger.warning(
+                "⚠️  Onyx ingestion requested but not available (module not found)"
+            )
         else:
             logger.debug("Onyx Cloud ingestion disabled in configuration")
 

@@ -1,0 +1,4 @@
+## 2.2047 DaysOfInv
+
+Coverage Duration is the duration of forward coverage, based on planned projected onhand (SKU projection PlanProjOH) and total demand (SKU projection TotDmd) as of SKU projection Date. The coverage duration value reflects the duration until the first point in time at which the inventory level falls below zero, based on the projected on hand and demands. The calculation respects DisplayQty values as a temporary demand; that is, for the effective duration of each SSPresentation:DisplayQty row, the value of DisplayQty is considered not to be a part of the planned projected onhand. The maximum coverage duration is 10 years. For perishable SKUs, instead of ProjOH, the sum of (PlanProjOH UnuseableSupply) is used for the calculation. For Supersession SKUs, instead of TotDmd, the sum of (TotDmd + ProxyDemand) is used.
+

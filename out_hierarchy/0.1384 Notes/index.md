@@ -1,0 +1,9 @@
+## 0.1384 Notes :
+
+- l If the planning horizon is split such that the consecutive buckets are not of equal or increasing bucket lengths, LPOpt can give anomalous solutions. This is because LPOpt can prefer a later bucket as it is short or seems less costly than a longer bucket.
+- l When the first day of the week is not the default Monday then the calendar should be modeled to consider that day as week start day in time bucket.
+
+Based on the inputs to the application, a mathematical model of the supply chain is formulated for LPOpt. A single, user specified method is used to split the entire planning horizon into buckets. Events (such as operations that consume or produce supply) that occur within a bucket are considered as events that occur at the start of a bucket, based on approximation logic. For example, events that consume supply are assigned to the bucket in which they occur and events that produce supply are assigned to the next bucket, if they occur at least half way through the bucket. This formulation introduces approximation in the network model because LPOpt loses the real-time view of the horizon and plans events only on bucket start dates. All operation lead times are approximated to the bucket length. For example, in a weekly bucket, a four-day operation is approximated to a seven-day operation and a three-day operation is approximated to an operation that does not consume even a day. These approximations either under-estimate or over-estimate the actual duration of the operation. These approximations introduce negative on-hand or excessive on-hand inventory.
+
+When LPOpt is used, to obtain a good quality plan, it is ideal to use daily buckets because daily buckets remove the necessity of approximations. However, if there are many buckets, the problem becomes large and difficult to solve, and the process becomes slow.
+

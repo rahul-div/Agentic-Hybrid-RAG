@@ -1,0 +1,6 @@
+## 2.587 Notes :
+
+- l Objectives are solved based on the sequence defined by objective hierarchy such that any objective (mandatory, rollback point, optional or sweeper) can be solved within solver time limit, however only mandatory and sweeper objectives are solved after the solver time limit. Since rollback point and optional objectives are not solved after the solver time limit, this can limit the overall solver run-time. However, the overall solver run-time can exceed the solver time limit.
+- l If a rollback point objective or optional objective is being solved when the solver time limit is over, it is interrupted and the solver is rolled back to the recently solved objective, which must be a Rollback point objective or a Mandatory objective. If a mandatory objective or sweeper objective is being solved when the solver time limit is over, it is not interrupted. After the solver time limit is over, only mandatory and sweeper objectives, which were unsolved within the solver time limit, are solved as per the sequence defined by objective hierarchy.
+- l An optional or rollback point objective is skipped or interrupted only after the solver time limit. But it is solved within the solver time limit.
+

@@ -1,0 +1,341 @@
+{
+  "document_root": "out_hierarchy_2",
+  "sections": [
+    {
+      "number": "1",
+      "title": "[Citation Needed]",
+      "level": 1,
+      "rel_dir": "1 Citation-Needed",
+      "index_md": "1 Citation-Needed/index.md"
+    },
+    {
+      "number": "2",
+      "title": "The Best of Wikipedia's Worst Writing",
+      "level": 1,
+      "rel_dir": "2 The-Best-of-Wikipedia-s-Worst-Writing",
+      "index_md": "2 The-Best-of-Wikipedia-s-Worst-Writing/index.md"
+    },
+    {
+      "number": "3",
+      "title": "Boring Legal Fine Print",
+      "level": 1,
+      "rel_dir": "3 Boring-Legal-Fine-Print",
+      "index_md": "3 Boring-Legal-Fine-Print/index.md"
+    },
+    {
+      "number": "4",
+      "title": "This book is dedicated to every person who wrote an entry that appears in it.",
+      "level": 1,
+      "rel_dir": "4 This-book-is-dedicated-to-every-person-who-wrote-an-entry-th",
+      "index_md": "4 This-book-is-dedicated-to-every-person-who-wrote-an-entry-th/index.md"
+    },
+    {
+      "number": "5",
+      "title": "May your citations always be needed.",
+      "level": 1,
+      "rel_dir": "5 May-your-citations-always-be-needed",
+      "index_md": "5 May-your-citations-always-be-needed/index.md"
+    },
+    {
+      "number": "6",
+      "title": "Introduction",
+      "level": 1,
+      "rel_dir": "6 Introduction",
+      "index_md": "6 Introduction/index.md"
+    },
+    {
+      "number": "7",
+      "title": "Polybius (video game)",
+      "level": 1,
+      "rel_dir": "7 Polybius-video-game",
+      "index_md": "7 Polybius-video-game/index.md"
+    },
+    {
+      "number": "8",
+      "title": "General Mills monster-themed breakfast cereals",
+      "level": 1,
+      "rel_dir": "8 General-Mills-monster-themed-breakfast-cereals",
+      "index_md": "8 General-Mills-monster-themed-breakfast-cereals/index.md"
+    },
+    {
+      "number": "9",
+      "title": "Skiffle",
+      "level": 1,
+      "rel_dir": "9 Skiffle",
+      "index_md": "9 Skiffle/index.md"
+    },
+    {
+      "number": "10",
+      "title": "House Party (film)",
+      "level": 1,
+      "rel_dir": "10 House-Party-film",
+      "index_md": "10 House-Party-film/index.md"
+    },
+    {
+      "number": "11",
+      "title": "Inglewood, California",
+      "level": 1,
+      "rel_dir": "11 Inglewood-California",
+      "index_md": "11 Inglewood-California/index.md"
+    },
+    {
+      "number": "12",
+      "title": "Tyler Perry",
+      "level": 1,
+      "rel_dir": "12 Tyler-Perry",
+      "index_md": "12 Tyler-Perry/index.md"
+    },
+    {
+      "number": "13",
+      "title": "Bondage bed",
+      "level": 1,
+      "rel_dir": "13 Bondage-bed",
+      "index_md": "13 Bondage-bed/index.md"
+    },
+    {
+      "number": "14",
+      "title": "Count von Count",
+      "level": 1,
+      "rel_dir": "14 Count-von-Count",
+      "index_md": "14 Count-von-Count/index.md"
+    },
+    {
+      "number": "15",
+      "title": "Powers and abilities of Godzilla",
+      "level": 1,
+      "rel_dir": "15 Powers-and-abilities-of-Godzilla",
+      "index_md": "15 Powers-and-abilities-of-Godzilla/index.md"
+    },
+    {
+      "number": "16",
+      "title": "The Terminator",
+      "level": 1,
+      "rel_dir": "16 The-Terminator",
+      "index_md": "16 The-Terminator/index.md"
+    },
+    {
+      "number": "17",
+      "title": "Love Is Like an Itching in My Heart",
+      "level": 1,
+      "rel_dir": "17 Love-Is-Like-an-Itching-in-My-Heart",
+      "index_md": "17 Love-Is-Like-an-Itching-in-My-Heart/index.md"
+    },
+    {
+      "number": "18",
+      "title": "Penn State DuBois",
+      "level": 1,
+      "rel_dir": "18 Penn-State-DuBois",
+      "index_md": "18 Penn-State-DuBois/index.md"
+    },
+    {
+      "number": "19",
+      "title": "Number the Stars",
+      "level": 1,
+      "rel_dir": "19 Number-the-Stars",
+      "index_md": "19 Number-the-Stars/index.md"
+    },
+    {
+      "number": "20",
+      "title": "Keebler Company",
+      "level": 1,
+      "rel_dir": "20 Keebler-Company",
+      "index_md": "20 Keebler-Company/index.md"
+    },
+    {
+      "number": "21",
+      "title": "Fuzzy Wuzzy",
+      "level": 1,
+      "rel_dir": "21 Fuzzy-Wuzzy",
+      "index_md": "21 Fuzzy-Wuzzy/index.md"
+    },
+    {
+      "number": "22",
+      "title": "Fuzzy-Wuzzy can refer to:",
+      "level": 1,
+      "rel_dir": "22 Fuzzy-Wuzzy-can-refer-to",
+      "index_md": "22 Fuzzy-Wuzzy-can-refer-to/index.md"
+    },
+    {
+      "number": "23",
+      "title": "Dog Latin",
+      "level": 1,
+      "rel_dir": "23 Dog-Latin",
+      "index_md": "23 Dog-Latin/index.md"
+    },
+    {
+      "number": "24",
+      "title": "Friday (Rebecca Black song)",
+      "level": 1,
+      "rel_dir": "24 Friday-Rebecca-Black-song",
+      "index_md": "24 Friday-Rebecca-Black-song/index.md"
+    },
+    {
+      "number": "25",
+      "title": "The Wizard of Id",
+      "level": 1,
+      "rel_dir": "25 The-Wizard-of-Id",
+      "index_md": "25 The-Wizard-of-Id/index.md"
+    },
+    {
+      "number": "26",
+      "title": "Wacky Races",
+      "level": 1,
+      "rel_dir": "26 Wacky-Races",
+      "index_md": "26 Wacky-Races/index.md"
+    },
+    {
+      "number": "27",
+      "title": "Male lactation",
+      "level": 1,
+      "rel_dir": "27 Male-lactation",
+      "index_md": "27 Male-lactation/index.md"
+    },
+    {
+      "number": "28",
+      "title": "Terminology of homosexuality",
+      "level": 1,
+      "rel_dir": "28 Terminology-of-homosexuality",
+      "index_md": "28 Terminology-of-homosexuality/index.md"
+    },
+    {
+      "number": "29",
+      "title": "Joanna of Castile",
+      "level": 1,
+      "rel_dir": "29 Joanna-of-Castile",
+      "index_md": "29 Joanna-of-Castile/index.md"
+    },
+    {
+      "number": "30",
+      "title": "Moose milk",
+      "level": 1,
+      "rel_dir": "30 Moose-milk",
+      "index_md": "30 Moose-milk/index.md"
+    },
+    {
+      "number": "31",
+      "title": "Wing Bowl",
+      "level": 1,
+      "rel_dir": "31 Wing-Bowl",
+      "index_md": "31 Wing-Bowl/index.md"
+    },
+    {
+      "number": "32",
+      "title": "List of Star Wars species (K-O)",
+      "level": 1,
+      "rel_dir": "32 List-of-Star-Wars-species-K-O",
+      "index_md": "32 List-of-Star-Wars-species-K-O/index.md"
+    },
+    {
+      "number": "33",
+      "title": "List of common misconceptions",
+      "level": 1,
+      "rel_dir": "33 List-of-common-misconceptions",
+      "index_md": "33 List-of-common-misconceptions/index.md"
+    },
+    {
+      "number": "34",
+      "title": "Suspense",
+      "level": 1,
+      "rel_dir": "34 Suspense",
+      "index_md": "34 Suspense/index.md"
+    },
+    {
+      "number": "35",
+      "title": "Dingo",
+      "level": 1,
+      "rel_dir": "35 Dingo",
+      "index_md": "35 Dingo/index.md"
+    },
+    {
+      "number": "36",
+      "title": "List of Care Bear Cousins",
+      "level": 1,
+      "rel_dir": "36 List-of-Care-Bear-Cousins",
+      "index_md": "36 List-of-Care-Bear-Cousins/index.md"
+    },
+    {
+      "number": "37",
+      "title": "Lotsa Heart Elephant",
+      "level": 1,
+      "rel_dir": "37 Lotsa-Heart-Elephant",
+      "index_md": "37 Lotsa-Heart-Elephant/index.md"
+    },
+    {
+      "number": "38",
+      "title": "Hushpuppy",
+      "level": 1,
+      "rel_dir": "38 Hushpuppy",
+      "index_md": "38 Hushpuppy/index.md"
+    },
+    {
+      "number": "39",
+      "title": "The Harlem Globetrotters on Gilligan's Island",
+      "level": 1,
+      "rel_dir": "39 The-Harlem-Globetrotters-on-Gilligan-s-Island",
+      "index_md": "39 The-Harlem-Globetrotters-on-Gilligan-s-Island/index.md"
+    },
+    {
+      "number": "40",
+      "title": "Da Vinci's Notebook",
+      "level": 1,
+      "rel_dir": "40 Da-Vinci-s-Notebook",
+      "index_md": "40 Da-Vinci-s-Notebook/index.md"
+    },
+    {
+      "number": "41",
+      "title": "Punxsutawney Phil",
+      "level": 1,
+      "rel_dir": "41 Punxsutawney-Phil",
+      "index_md": "41 Punxsutawney-Phil/index.md"
+    },
+    {
+      "number": "42",
+      "title": "Lew Zealand",
+      "level": 1,
+      "rel_dir": "42 Lew-Zealand",
+      "index_md": "42 Lew-Zealand/index.md"
+    },
+    {
+      "number": "43",
+      "title": "Animal Fancy",
+      "level": 1,
+      "rel_dir": "43 Animal-Fancy",
+      "index_md": "43 Animal-Fancy/index.md"
+    },
+    {
+      "number": "44",
+      "title": "Teenage Mutant Ninja Turtles III: The Manhattan Project",
+      "level": 1,
+      "rel_dir": "44 Teenage-Mutant-Ninja-Turtles-III-The-Manhattan-Project",
+      "index_md": "44 Teenage-Mutant-Ninja-Turtles-III-The-Manhattan-Project/index.md"
+    },
+    {
+      "number": "45",
+      "title": "Codpiece",
+      "level": 1,
+      "rel_dir": "45 Codpiece",
+      "index_md": "45 Codpiece/index.md"
+    },
+    {
+      "number": "46",
+      "title": "Chaps",
+      "level": 1,
+      "rel_dir": "46 Chaps",
+      "index_md": "46 Chaps/index.md"
+    },
+    {
+      "number": "47",
+      "title": "Catherine I of Russia",
+      "level": 1,
+      "rel_dir": "47 Catherine-I-of-Russia",
+      "index_md": "47 Catherine-I-of-Russia/index.md"
+    },
+    {
+      "number": "48",
+      "title": "[  ]",
+      "level": 1,
+      "rel_dir": "48 section",
+      "index_md": "48 section/index.md"
+    }
+  ]
+}

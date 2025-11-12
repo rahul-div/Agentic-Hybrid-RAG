@@ -1,0 +1,14 @@
+## 0.700 Set up a Supersession relationship
+
+The following columns in the Supersession table define the transitional relationship between a product and a newer or promotional version of that product, or between an obsolete product and a completely new product.
+
+| Column          | Description                                                                                                                                                                                                                                     | Populated by   | Input or Output   |
+|-----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------|-------------------|
+| Item            | A new or promotional version of an item for which there is demand, and for which you are willing to use supply of another item as defined in Supersession:AltItem.                                                                              | User           | Input             |
+| AltItem         | The alternate or supply item that you are willing to consume to satisfy the demand of the item defined in this row.                                                                                                                             | User           | Input             |
+| Loc             | The location at which the product transition occurs. If the location is blank then this supersession relation is effective across all locations.                                                                                                | User           | Input             |
+| Eff             | The date and time at which the transitional relationship defined in this row can begin. If this column is blank, the system assumes that this relationship is effective immediately.                                                            | User           | Input             |
+| Disc            | Specifies the hard-stop date for the transition relationship defined in this row.                                                                                                                                                               | User           | Input             |
+| AltItemPriority | The value in this column defines the sequence in which excess inventory is consumed if there are multiple supply items available to meet demand for a product. Specify this value only if you are modeling a many-to-one Supersession scenario. | User           | Input             |
+| DmdUsageRule    | The rule that allows you to determine if the relationship defined in this row will apply to independent demand only or to distribution demand and dependent as well.                                                                            | User           | Input             |
+

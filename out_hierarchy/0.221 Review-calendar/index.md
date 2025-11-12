@@ -1,0 +1,4 @@
+## 0.221 Review calendar
+
+Defines the specific points in time on which OrderPlaceDate times can occur on a planned arrival or recommended shipment. A Review Calendar does not have open and closed periods; rather, it defines a set of specific time points. If a Review Calendar is defined, then the OrderPlaceDate of a planned arrival or recommended shipment will be the latest point in time specified in this calendar that is on or before the SchedShipdate. If this date is earlier than the OHPost for the SKU, then the OrderPlaceDate is set to the first defined Review Calendar date after OHPost, and all other PlanArriv or RecShip dates are adjusted accordingly. If no Review Calendar is defined, the OrderPlaceDate is the same as the SchedShipDate. Review calendars are specified in the Sourcing table.
+

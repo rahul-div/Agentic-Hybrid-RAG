@@ -1,0 +1,24 @@
+# 1 AFAB|
+
+. FAB1|
+
+2 FAB3
+
+200
+
+TABLE-6
+
+FAB1
+
+FAB2
+
+FAB3
+
+Qty
+
+100
+
+120
+
+Wafer-In
+

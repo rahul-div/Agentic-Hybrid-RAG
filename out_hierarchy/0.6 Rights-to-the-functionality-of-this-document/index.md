@@ -1,0 +1,4 @@
+## 0.6 Rights to the functionality of this document
+
+Described functionality may not be available as part of a customer's maintenance agreement or the Blue Yonder Investment Protection Program. New features and products are subject to license fees. Any warranty and support obligations on Blue Yonder apply only to the documentation as delivered by Blue Yonder, and are void if the documentation is modified or supplemented by anyone other than Blue Yonder. This document embodies Blue Yonder valuable trade secrets, is confidential to Blue Yonder, and must be kept in confidence and returned upon the expiration or termination of your Blue Yonder license agreement. You are not permitted to copy, extract, distribute, transfer, or share the contents of this document with anyone except authorized individuals within your organization.
+

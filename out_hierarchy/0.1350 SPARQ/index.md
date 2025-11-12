@@ -1,0 +1,80 @@
+## 0.1350 SPARQ
+
+Does not support this feature.
+
+ITEM
+
+Inventory
+
+ITEM
+
+A
+
+A-500
+
+SOURCE DEST
+
+SOURCE DEST
+
+Plant
+
+WH
+
+Plant
+
+WH
+
+Plant
+
+A
+
+Plant
+
+A
+
+Plant
+
+Replen type SSKUs
+
+LT - 2D
+
+Warehouse
+
+Demand SKU
+
+Demand Units
+
+Priority
+
+. Time
+
+WH
+
+WH
+
+AVAILTOSHIPDATE SCHEDSHIPDATE SCHEDARRIVDATE NEEDSHIPDATE NEEDARRIVDATE |QTY
+
+AVAILTOSHIPDATE SCHEDSHIPDATE SCHEDARRIVDATE NEEDSHIPDATE NEEDARRIVDATE QTY
+
+1/4/2012
+
+1/4/2012
+
+1/4/2012
+
+1/4/2012
+
+100
+
+3/4/2012
+
+3/4/2012
+
+5/4/2012
+
+5/4/2012|
+
+Recship
+
+100
+

@@ -1,0 +1,21 @@
+## 0.1316 LPOpt
+
+When there is significant Work in Progress (WIP) quantity in the supply chain, the master plan must plan to use the WIP quantity before planning for new supplies. If you use the Minimize excess inventory objective to plan for WIP consumption before planning for new supplies, when the Generate Master Plan (LPOpt) process is run, the process may use WIPs on the alternate paths and the WIPs on the primary path can remain unused. To overcome this, if you use the Minimize usage of alternate operations objective before the Minimize excess inventory objective, it can cause new supplies to be created on the primary path (preferred) and the WIPs on the alternate paths can remain unused. The solution to plan WIP consumption appropriately is to include the following set of objectives in the objective set defined using the Define Optimization Goals page.
+
+Note : When you enable the WIP flush feature by including the following objectives in an existing objective set, repeat all objectives that follow the WIP Flush objectives, in the same sequence, within the WIP Flush start marker and WIP Flush end marker objectives. The objectives must be repeated after the WIP Flush start marker and Minimize fresh starts objectives. The objectives within the WIP flush marker objectives typically include the Minimize usage of alternate operations, subordinates and Resources and Plan just-in-time objectives. The Plan just-in-time objective ensures that the WIP quantity is flushed along the most efficient path and unnecessary flushing does not happen.
+
+- l WIP Flush start marker : The objective is a marker to indicate the start of the WIP Flush objectives.
+- l Minimize fresh starts : If the supply for a SKU is infinite (SKU: InfiniteSupplySw is 1) or if the supply is governed by a Supply Inventory Calendar, the objective minimizes the consumption of the infinite supplies. This ensures that when the WIP flush objectives are solved, no new supplies (fresh starts) enter the supply chain.
+
+Note : After the new supplies are cut-off, the solver searches if inventory, firm supply, or scheduled supply to plan for the demand is available in the primary path. If sufficient inventory is unavailable, the solver searches if it is available in any alternate path. If inventory is available in the alternate paths, it is consumed to plan for the demand.
+
+- l WIP Flush end marker -Upper bound : The objective is a marker to indicate the end of the WIP Flush objectives. When the Generate Master Plan (LPOpt) process in run, the WIP Flush objectives (objectives after WIP Flush start marker) set values for some variables that are used by the LPOpt solver. The WIP Flush end marker - Upper bound objective resets the variable values and sets upper bounds on some values such as the ending inventories of specific buffers. When the solver workflow continues to generate the master plan by solving the objectives following the WIP Flush objectives, the upper bounds try to ensure the appropriate use of the WIP quantity in the final master plan.
+
+Note : If this objective is used, the minimum safety stock requirements are not met even when there is sufficient capacity or material to meet the requirement. If WIP arrives late, it might not be used to meet demand; instead fresh production on-time can be preferred.
+
+- l WIP Flush end marker - Lower bound : If a WIP quantity is available at a date later than the demand due date and the demand can be backlogged, you can use the WIP Flush end marker Lower bound objective instead of the WIP Flush end marker - Upper bound objective, to indicate that demand quantity can be met by the WIP quantity at a later date that is within the maximum lateness tolerance defined for the demand instead of fresh production to meet demand on the demand due date. In this case, mention the Independent demand objectives in the WIP flush window.
+
+You can use the WIP Flush end marker - Lower bound objective when safety stock requirements must be met.
+
+When the Generate Master Plan (LPOpt) process in run, the WIP Flush objectives (objectives after WIP Flush start marker) set values for some variables that are used by the LPOpt solver. The WIP Flush end marker - Lower bound objective resets the variable values and sets lower bounds on some values such as the quantities met for specific demands.
+

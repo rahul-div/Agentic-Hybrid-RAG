@@ -1,0 +1,4 @@
+## 0.34 Access Directory
+
+Access Directory launches the Directory window, which is divided into two panes. The Directory Hierarchy pane contains a tree structure, displaying folders and sub-folders for each application. Click a folder to display its contents in the right pane. Click the Display contents of sub-folders check box to display the individual pages and sub-folders of the currently selected directory. Selecting a page in the Directory Links list retrieves that page into the application pane and closes the window. The Find search field is linked to navigation directory. To search a specific page, enter some portion of its name in the Search field. The application supports alphanumeric values. As you enter text, a list of pages (links) that match your text is displayed. After you click a link, the corresponding page is displayed in the Directory Links pane.
+

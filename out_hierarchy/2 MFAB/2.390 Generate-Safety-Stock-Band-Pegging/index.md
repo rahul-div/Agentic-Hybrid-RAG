@@ -1,0 +1,10 @@
+## 2.390 Generate Safety Stock Band Pegging
+
+If the Generate Supply and Demand links and Pegging Policy: Assign To Stock are selected, the Generate Excess Supply Pegging fields are selected, select the Generate Safety Stock Band Pegging check box to peg supply to minimum and maximum safety stock bands. If the Generate Supply and Demand links is selected but Generate Excess Supply Pegging is not selected, supply is pegged to minimum safety stock bands but not to maximum safety stock bands when the Generate Safety Stock Band Pegging check box is selected.
+
+Supply pegged to minimum safety stock bands can be seen in the IndDmdLink table with demand types 3 (for min band0), 301 (for min band1), 302 (for min band2), 303 (for min band3), 304 (for min band4), 305 (for min band5), 306 (for min band6), 307 (for min band7), 308 (for min band8), 309 (for min band9) and 310 (for min band10).
+
+Supply pegged to maximum safety stock bands can be seen in the IndDmdLink table with demand types 1299 (for max band99), 1298 (for max band98), 1297 (for max band97), 1296 (for max band96), 1295 (for max band95), 1294 (for max band94), 1293 (for max band93), 1292 (for max band92), 1291 (for max band91), 1290 (for max band90) and 1289 (for max band89).
+
+Note : LPOpt planning can support more than 10 min bands in SSBand table but pegging to min safety stock bands is supported only for 10 min bands (min band1 to min band10) in the SSBand table. Min band0 is the value specified in the SKUEffInventoryParam.MinSSQty. Similarly, LPOpt planning can support more than 10 max bands in the SSBand table but pegging to max safety stock bands is supported only for 10 max bands (max band98 to max band89) in the SSBand table. In case of bad data (outside range), it will populate DmdType as 3 (for min) and 12 (for max). Max band99 is the value specified in the SKUEffInventoryParam.MaxOHQty. It is not recommended to define many safety stock bands as the number of safety stock bands are increased, LPOpt can become slower.
+

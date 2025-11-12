@@ -1042,9 +1042,9 @@ async def upload_hierarchical_document(
             else str(tenant_context.tenant_id)
         )
 
-        # Log hierarchical ingestion
+        # Log sophisticated hierarchical ingestion
         logger.info(
-            f"Hierarchical ingestion for tenant {tenant_id_str}: {document_title} -> {len(hierarchical_chunks)} hierarchical chunks"
+            f"Sophisticated hierarchical ingestion for tenant {tenant_id_str}: {document_title} -> {len(hierarchical_chunks)} sections (will be adaptively chunked)"
         )
 
         # Process hierarchical chunks using tenant ingestion service
@@ -1062,7 +1062,7 @@ async def upload_hierarchical_document(
                 "original_filename": document_title,
                 "uploaded_at": datetime.utcnow().isoformat(),
                 "processing_metadata": processing_metadata,
-                "ingestion_type": "hierarchical",
+                "ingestion_type": "hierarchical_sophisticated",
                 "total_sections": len(hierarchical_chunks),
             },
         )
